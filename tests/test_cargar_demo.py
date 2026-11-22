@@ -272,13 +272,31 @@ def test_rechaza_demo_alterada_sin_restaurar_ni_borrar(
     assert foto(motor_demo) == original
 
 
+def test_carga_evaluacion_cumple_los_minimos_y_preserva_el_destino(motor_demo: Engine) -> None:
+    assert cargar_demo.cargar_demo(motor_demo, evaluacion=True) is True
+    with Session(motor_demo) as sesion:
+        roles = dict(sesion.execute(select(Person.role, func.count()).group_by(Person.role)).all())
+        assert roles == {Role.STUDENT: 2, Role.TEACHER: 5, Role.ADMINISTRATIVE: 2}
+        estados = dict(
+            sesion.execute(
+                select(PhysicalUnit.state, func.count()).group_by(PhysicalUnit.state)
+            ).all()
+        )
+        assert estados == {UnitState.AVAILABLE: 15, UnitState.LOANED: 5}
+        abiertas = sesion.scalars(select(Loan).where(Loan.state == LoanState.ACTIVE)).all()
+        assert len({prestamo.unit_id for prestamo in abiertas}) == 5
+    assert cargar_demo.cargar_demo(motor_demo, evaluacion=True) is False
+    with pytest.raises(CargaDemoRechazada):
+        cargar_demo.cargar_demo(motor_demo)
+
+
 def test_error_revierte_la_carga_completa(
     motor_demo: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     crear = cargar_demo.crear_datos
 
-    def fallar(sesion: Session) -> None:
-        crear(sesion)
+    def fallar(sesion: Session, *, evaluacion: bool) -> None:
+        crear(sesion, evaluacion=evaluacion)
         raise RuntimeError("Fallo simulado después de crear los datos")
 
     monkeypatch.setattr(cargar_demo, "crear_datos", fallar)

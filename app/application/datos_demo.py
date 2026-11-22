@@ -25,9 +25,11 @@ from app.infrastructure.models import (
 CLAVE_ADMIN_DEMO = "contra123456"
 CLAVE_DEMO = "SoloDemo-EPCC-2026!"
 USUARIOS_DEMO = ("admin", "demo_estudiante1", "demo_estudiante2", "demo_docente")
+DOCENTES_ADICIONALES = tuple(f"demo_docente{n}" for n in range(2, 6))
+USUARIOS_EVALUACION = (*USUARIOS_DEMO, *DOCENTES_ADICIONALES, "demo_administrativo")
 
 
-def _crear_personas(sesion: Session, fecha: date) -> list[Person]:
+def _crear_personas(sesion: Session, fecha: date, evaluacion: bool) -> list[Person]:
     personas: list[Person] = []
     perfiles = [
         ("Administración", Role.ADMINISTRATIVE),
@@ -35,7 +37,13 @@ def _crear_personas(sesion: Session, fecha: date) -> list[Person]:
         ("Estudiante Dos", Role.STUDENT),
         ("Docente", Role.TEACHER),
     ]
-    for numero, (nombre, rol) in enumerate(perfiles, start=1):
+    usuarios = USUARIOS_EVALUACION if evaluacion else USUARIOS_DEMO
+    if evaluacion:
+        perfiles.extend((f"Docente {n}", Role.TEACHER) for n in range(2, 6))
+        perfiles.append(("Personal administrativo", Role.ADMINISTRATIVE))
+    for numero, ((nombre, rol), usuario) in enumerate(
+        zip(perfiles, usuarios, strict=True), start=1
+    ):
         estudiante = rol == Role.STUDENT
         datos = PersonCreate(
             document_type="DEMO",
@@ -43,17 +51,17 @@ def _crear_personas(sesion: Session, fecha: date) -> list[Person]:
             first_names=nombre,
             last_names="Demostración",
             cui=f"DEMO-CUI-{numero}" if estudiante else None,
-            institutional_email=f"{USUARIOS_DEMO[numero - 1]}@example.test",
+            institutional_email=f"{usuario}@example.test",
             role=rol,
             is_admin=numero == 1,
             school_affiliation="EPCC",
             start_date=fecha,
-            username=USUARIOS_DEMO[numero - 1],
+            username=usuario,
             password=CLAVE_ADMIN_DEMO if numero == 1 else CLAVE_DEMO,
             student_code=f"DEMO-EST-{numero}" if estudiante else None,
             program="Ciencia de la Computación" if estudiante else None,
             semester=5 if estudiante else None,
-            teacher_code="DEMO-DOC-01" if rol == Role.TEACHER else None,
+            teacher_code=f"DEMO-DOC-{numero - 3:02}" if rol == Role.TEACHER else None,
             specialty="Computación" if rol == Role.TEACHER else None,
         )
         persona = basicos.create_person(sesion, datos, personas[0] if personas else None)
@@ -61,15 +69,17 @@ def _crear_personas(sesion: Session, fecha: date) -> list[Person]:
     return personas
 
 
-def _crear_inventario(sesion: Session, admin: Person) -> list[PhysicalUnit]:
-    unidades = []
+def _crear_inventario(sesion: Session, admin: Person, evaluacion: bool) -> list[PhysicalUnit]:
+    unidades: list[PhysicalUnit] = []
+    adicionales: list[PhysicalUnit] = []
     for nombre, prefijo, cantidad, accesorios in [
         ("Laptops", "LAP", 4, ["Cargador"]),
         ("Proyectores", "PRO", 2, ["Cable HDMI", "Control"]),
     ]:
         tipo = basicos.new_item_type(sesion, f"DEMO - {nombre}", True, admin)
         categoria = basicos.new_category(sesion, f"{nombre} de demostración", None, admin, tipo.id)
-        for numero in range(1, cantidad + 1):
+        total = cantidad + 7 if evaluacion else cantidad
+        for numero in range(1, total + 1):
             codigo = f"DEMO-{prefijo}-{numero:03}"
             ficha = basicos.new_item(
                 sesion,
@@ -81,7 +91,8 @@ def _crear_inventario(sesion: Session, admin: Person) -> list[PhysicalUnit]:
                 ),
                 admin,
             )
-            unidades.append(
+            destino = unidades if numero <= cantidad else adicionales
+            destino.append(
                 basicos.new_unit(
                     sesion,
                     UnitCreate(
@@ -96,7 +107,7 @@ def _crear_inventario(sesion: Session, admin: Person) -> list[PhysicalUnit]:
                     admin,
                 )
             )
-    return unidades
+    return unidades + adicionales
 
 
 def _reserva_en_curso(
@@ -151,7 +162,7 @@ def _dia_laboral(dia: date, paso: int) -> date:
     return dia
 
 
-def crear_datos(sesion: Session) -> None:
+def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
     """El llamador garantiza una base vacía y confirma todo en una sola transacción."""
     instante = ahora().astimezone(ZONA_LIMA)
     hoy = instante.date()
@@ -161,8 +172,10 @@ def crear_datos(sesion: Session) -> None:
     dia_siguiente = _dia_laboral(hoy + timedelta(days=1), 1)
     historico = datetime.combine(dia_anterior, APERTURA, ZONA_LIMA).astimezone(UTC)
     siguiente = datetime.combine(dia_siguiente, APERTURA, ZONA_LIMA).astimezone(UTC)
-    admin, estudiante1, estudiante2, docente = _crear_personas(sesion, dia_anterior)
-    unidades = _crear_inventario(sesion, admin)
+    admin, estudiante1, estudiante2, docente, *adicionales = _crear_personas(
+        sesion, dia_anterior, evaluacion
+    )
+    unidades = _crear_inventario(sesion, admin, evaluacion)
 
     # El tope de 72 horas puede caer en fin de semana. Usar el último día hábil.
     tope = _dia_laboral((historico + timedelta(days=3)).astimezone(ZONA_LIMA).date(), -1)
@@ -170,12 +183,17 @@ def crear_datos(sesion: Session) -> None:
         siguiente + timedelta(hours=2),
         datetime.combine(tope, APERTURA, ZONA_LIMA).astimezone(UTC),
     )
-    # Uno abierto y otro devuelto, mediante los servicios reales de préstamo.
-    for persona, unidad, devolver in [
-        (estudiante1, unidades[0], False),
-        (estudiante2, unidades[4], True),
-    ]:
-        fin = historico + timedelta(hours=2) if devolver else vencimiento
+    entregas = [
+        (estudiante1, unidades[0], vencimiento, False),
+        (estudiante2, unidades[4], historico + timedelta(hours=2), True),
+    ]
+    if evaluacion:
+        fin_docente = siguiente + timedelta(hours=2)
+        entregas.extend(
+            (persona, unidad, fin_docente, False)
+            for persona, unidad in zip(adicionales[:4], unidades[6:10], strict=True)
+        )
+    for persona, unidad, fin, devolver in entregas:
         reserva = _reserva_en_curso(sesion, persona, unidad, admin, historico, fin)
         prestamo = prestamos.entregar(
             sesion,

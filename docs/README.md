@@ -2,6 +2,7 @@
 
 ## Alcance vigente
 
+- [Evaluación, políticas, evidencia y preparación de la entrega](18-evaluacion-entrega.md)
 - [Consolidación implementada y matriz de pruebas](17-consolidacion-implementada.md)
 - [Reportes: funcionamiento y guía para exposición](15-reportes-y-exposicion.md)
 - [Datos demo y entrega en ZIP para Classroom](datos-demo.md)

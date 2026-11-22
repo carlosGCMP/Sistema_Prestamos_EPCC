@@ -81,6 +81,8 @@ Para detener la API, usa `Ctrl+C`. Para detener PostgreSQL conservando los datos
 
 ## Entrega con datos de demostración
 
+Consulta la [guía de evaluación](docs/18-evaluacion-entrega.md) para preparar 20 bienes, 5 unidades prestadas, 5 docentes y 2 administrativos de demostración.
+
 Para Classroom puedes usar la [guía de datos demo](docs/datos-demo.md), con pasos
 para Linux y Windows 11, cuentas de prueba y un recorrido de evaluación.
 `python -m app.cargar_demo` carga datos ficticios solo en una base vacía y únicamente

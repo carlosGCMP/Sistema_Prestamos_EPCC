@@ -55,7 +55,7 @@ def _huella(conexion: Connection, tablas: list[Table], marca_id: int) -> str:
     return resumen.hexdigest()
 
 
-def comprobar_destino(conexion: Connection) -> bool:
+def comprobar_destino(conexion: Connection, version: str = VERSION_DEMO) -> bool:
     """True: se puede cargar. False: ya está cargada. En otro caso, rechazar."""
     tablas = _tablas(conexion)
     if conexion.dialect.name == "postgresql" and tablas:
@@ -71,7 +71,7 @@ def comprobar_destino(conexion: Connection) -> bool:
             conexion.execute(
                 select(auditoria).where(
                     auditoria.c.accion == ACCION_DEMO,
-                    auditoria.c.id_entidad == VERSION_DEMO,
+                    auditoria.c.id_entidad == version,
                 )
             )
             .mappings()
@@ -84,7 +84,7 @@ def comprobar_destino(conexion: Connection) -> bool:
                 contenido = None
             if (
                 isinstance(contenido, dict)
-                and contenido.get("version") == VERSION_DEMO
+                and contenido.get("version") == version
                 and contenido.get("huella") == _huella(conexion, tablas, marcas[0]["id_registro"])
             ):
                 return False
@@ -103,20 +103,20 @@ def comprobar_destino(conexion: Connection) -> bool:
     return True
 
 
-def registrar_carga(sesion: Session) -> None:
+def registrar_carga(sesion: Session, version: str = VERSION_DEMO) -> None:
     """Marca la carga completa dentro de la misma transacción, sin tablas nuevas."""
-    audit(sesion, None, ACCION_DEMO, "Demostracion", VERSION_DEMO)
+    audit(sesion, None, ACCION_DEMO, "Demostracion", version)
     sesion.flush()
     marca = sesion.scalar(
         select(AuditEvent).where(
             AuditEvent.action == ACCION_DEMO,
-            AuditEvent.entity_id == VERSION_DEMO,
+            AuditEvent.entity_id == version,
         )
     )
     assert marca is not None
     conexion = sesion.connection()
     marca.details = {
-        "version": VERSION_DEMO,
+        "version": version,
         "huella": _huella(conexion, _tablas(conexion), marca.id),
     }
     sesion.flush()
