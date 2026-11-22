@@ -55,10 +55,15 @@ def guardar_registro(
         sesion.add(registro)
     registro.status = datos.situacion
     registro.term = datos.periodo
-    registro.average = datos.promedio_acumulado
-    registro.passed_credits = datos.creditos_aprobados
-    registro.failed_credits = datos.creditos_reprobados
-    registro.current_credits = datos.creditos_cursando
+    campos = datos.model_fields_set
+    if "promedio_acumulado" in campos:
+        registro.average = datos.promedio_acumulado
+    if "creditos_aprobados" in campos:
+        registro.passed_credits = datos.creditos_aprobados
+    if "creditos_reprobados" in campos:
+        registro.failed_credits = datos.creditos_reprobados
+    if "creditos_cursando" in campos:
+        registro.current_credits = datos.creditos_cursando
     registro.checked_at = ahora()
     audit(sesion, actor, "REGISTRO_ACADEMICO_GUARDADO", "InformacionEstudiante", persona.id)
     return registro

@@ -23,7 +23,7 @@ from app.infrastructure.modelos_sql import (
     SemestreAcademico,
     VersionDeLaPolitica,
 )
-from app.infrastructure.models import AcademicRecord, Loan, LoanPolicy, Person, Role
+from app.infrastructure.models import AcademicRecord, Loan, LoanPolicy, Person, Role, Solicitante
 
 router = APIRouter()
 
@@ -160,10 +160,13 @@ def crear_periodo(datos: PeriodoCrear, actor: AdminActor, sesion: SessionDep) ->
     response_model=list[RegistroAcademicoSalida],
     tags=["vinculación académica"],
 )
-def listar_registros(_actor: AdminActor, sesion: SessionDep) -> list[RegistroAcademicoSalida]:
-    return [
-        academico.salida_registro(sesion, fila) for fila in sesion.scalars(select(AcademicRecord))
-    ]
+def listar_registros(
+    _actor: AdminActor, sesion: SessionDep, person_id: Id | None = None
+) -> list[RegistroAcademicoSalida]:
+    consulta = select(AcademicRecord)
+    if person_id is not None:
+        consulta = consulta.where(AcademicRecord.person_id == person_id)
+    return [academico.salida_registro(sesion, fila) for fila in sesion.scalars(consulta)]
 
 
 @router.post(
@@ -178,10 +181,17 @@ def guardar_registro(
 @router.get(
     "/academic/enrollments", response_model=list[MatriculaSalida], tags=["vinculación académica"]
 )
-def listar_matriculas(_actor: AdminActor, sesion: SessionDep) -> list[MatriculaSalida]:
+def listar_matriculas(
+    _actor: AdminActor, sesion: SessionDep, person_id: Id | None = None
+) -> list[MatriculaSalida]:
+    consulta = select(MatriculaRealizada)
+    if person_id is not None:
+        consulta = consulta.join(
+            Solicitante, Solicitante.id == MatriculaRealizada.id_solicitante
+        ).where(Solicitante.person_id == person_id)
     return [
         academico.salida_matricula(sesion, fila)
-        for fila in sesion.scalars(select(MatriculaRealizada))
+        for fila in sesion.scalars(consulta.order_by(MatriculaRealizada.fecha_matricula.desc()))
     ]
 
 

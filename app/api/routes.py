@@ -184,12 +184,13 @@ def create_item(data: ItemCreate, actor: AdminActor, session: SessionDep) -> Ite
 
 
 @router.get("/inventory/items", response_model=list[ItemOut], tags=["catálogo"])
-def list_items(_actor: MemberActor, session: SessionDep) -> list[ItemCard]:
-    return list(
-        session.scalars(
-            select(ItemCard).where(ItemCard.active.is_(True)).order_by(ItemCard.name)
-        ).all()
-    )
+def list_items(
+    _actor: MemberActor, session: SessionDep, without_unit: bool = False
+) -> list[ItemCard]:
+    statement = select(ItemCard).where(ItemCard.active.is_(True))
+    if without_unit:
+        statement = statement.where(~ItemCard.units.any())
+    return list(session.scalars(statement.order_by(ItemCard.name)))
 
 
 @router.post("/inventory/units", response_model=UnitOut, status_code=201, tags=["inventario"])
@@ -267,9 +268,10 @@ def list_reservations(
     session: SessionDep,
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[Reservation]:
-    # Traer los nombres junto con las reservas evita consultar cada persona por separado.
+    # El listado se puede mostrar sin consultar otro catálogo paginado.
     statement = select(Reservation).options(
-        joinedload(Reservation.applicant).joinedload(Solicitante.person)
+        joinedload(Reservation.applicant).joinedload(Solicitante.person),
+        joinedload(Reservation.unit).joinedload(PhysicalUnit.item_card).joinedload(ItemCard.bien),
     )
     if not actor.is_admin:
         if actor.applicant is None:

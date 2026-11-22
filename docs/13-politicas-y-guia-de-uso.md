@@ -72,7 +72,8 @@ el módulo de préstamos.
 - Al crear un tipo de bien se preparan políticas iniciales para estudiante y docente.
 - Al iniciar una instalación existente se añaden solo las que nunca se publicaron.
   No se reemplazan las decisiones del administrador ni se reactivan políticas vencidas.
-- En **Políticas** se eligen tipo de bien, rol, permiso, cantidad, días y vigencia.
+- En **Políticas** se eligen tipo de bien, rol, permiso, cantidad y días. El nombre se
+  genera a partir del tipo y el rol. Se puede personalizar o programar la vigencia.
 - Cada cambio se publica como **una versión nueva**, conservando el historial.
 - Se utiliza la versión vigente para la fecha de inicio solicitada. Programar una
   versión futura no desactiva la anterior antes de tiempo.
@@ -90,15 +91,18 @@ para que el administrador publique una; no se inventa una regla en silencio.
 ### Usuarios e inventario
 
 Un administrador registra personas y cuentas. Nombres, apellidos, documento y correo
-son obligatorios. La fecha de fin de una persona es opcional; si se completa, debe
-ser posterior a la fecha de inicio. El inventario se registra en este orden:
+son obligatorios. La fecha de fin de una persona es opcional y debe ser posterior
+a la fecha de inicio.
 
-**Tipo → categoría → bien con su ficha → unidad física.**
+Para registrar un bien se eligen su categoría y ubicación y se escriben su nombre y
+su código de inventario. La ficha y la unidad se guardan juntas. Los tipos y las
+categorías se crean desde la sección de clasificación del inventario.
 
 ### Reservas
 
-1. El solicitante elige unidad, inicio, final y uso previsto.
-2. El sistema comprueba las reglas y crea una solicitud pendiente.
+1. El solicitante elige un intervalo y busca unidades disponibles por nombre o código.
+2. Selecciona una unidad, revisa la regla aplicable y escribe el uso previsto. El sistema
+   valida el intervalo y crea una solicitud pendiente.
 3. Un administrador confirma o rechaza.
 4. Al confirmar se crea también el registro de reserva y se guarda la política usada.
 
@@ -122,16 +126,12 @@ de devolución no puede ser futura ni anterior a la entrega. No se permite devol
 
 ### Vinculación académica
 
-Solo los administradores registran y consultan estos datos:
-
-- **Períodos:** nombre del semestre y fechas de inicio y final.
-- **Información académica:** estudiante, situación, período, promedio y créditos.
-- **Matrículas:** estudiante y período. No se duplica la misma matrícula.
-
-Se registran manualmente; no hay conexión automática con sistemas de la universidad.
-La matrícula y la información académica son registros separados. No se supone una
-cuarta matrícula ni se aplican bloqueos académicos que no hayan sido acordados.
-Estas siete políticas no exigen un promedio o matrícula determinados para reservar.
+El administrador selecciona estudiante y período, y registra la matrícula o actualiza
+la situación académica. El mismo estudiante y período admiten una sola matrícula.
+El historial muestra las matrículas y la última situación registrada. Promedio y
+créditos permanecen en los registros existentes cuando se actualiza la situación.
+La matrícula y la situación son datos administrativos. La elegibilidad de las
+reservas sigue dependiendo de las políticas del sistema.
 
 ### Sanciones
 

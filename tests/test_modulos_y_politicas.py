@@ -1,6 +1,7 @@
 """Reglas acordadas y recorridos completos de los tres módulos habilitados."""
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -469,6 +470,15 @@ def test_academico_guardar_actualizar_matricular_y_permisos(
         json={**datos, "creditos_aprobados": 120},
     )
     assert nuevo.status_code == 200 and nuevo.json()["id"] == registro.json()["id"]
+    situacion = client.post(
+        "/academic/records",
+        headers=encabezado(flujo_basico),
+        json={"persona_id": flujo_basico["persona"], "situacion": "RETIRADO", "periodo": "2026-II"},
+    )
+    assert situacion.status_code == 200, situacion.text
+    assert situacion.json()["creditos_aprobados"] == 120
+    assert situacion.json()["creditos_cursando"] == 20
+    assert Decimal(situacion.json()["promedio_acumulado"]) == Decimal("15.50")
     with session_factory() as sesion:
         assert sesion.scalar(select(func.count()).select_from(AcademicRecord)) == 1
     matricula = {
@@ -488,6 +498,19 @@ def test_academico_guardar_actualizar_matricular_y_permisos(
         == 409
     )
     assert len(client.get("/academic/enrollments", headers=encabezado(flujo_basico)).json()) == 1
+    filtro = {"person_id": flujo_basico["persona"]}
+    assert (
+        len(client.get("/academic/records", headers=encabezado(flujo_basico), params=filtro).json())
+        == 1
+    )
+    assert (
+        len(
+            client.get(
+                "/academic/enrollments", headers=encabezado(flujo_basico), params=filtro
+            ).json()
+        )
+        == 1
+    )
 
 
 def test_validacion_no_devuelve_contrasena(

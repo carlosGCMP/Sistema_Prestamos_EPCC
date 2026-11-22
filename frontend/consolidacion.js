@@ -58,6 +58,17 @@ export function crearGestion({ request, showToast, submitJsonForm, loadPeople, l
       } finally { boton.disabled = false; }
     });
   }
+  function datosUnidad(data) {
+    const campos = {};
+    for (const clave of ["inventory_code", "location", "serial_number", "custody", "condition", "acquisition_date"]) {
+      const valor = data.get(clave)?.trim();
+      if (valor) campos[clave] = valor;
+    }
+    const accesorios = data.get("accessories");
+    if (accesorios) campos.accessories = accesorios.split(",").map((item) => item.trim()).filter(Boolean);
+    return campos;
+  }
+
   const alta = document.querySelector("#inventory-quick");
   alta.addEventListener("submit", (evento) => {
     evento.preventDefault();
@@ -65,13 +76,17 @@ export function crearGestion({ request, showToast, submitJsonForm, loadPeople, l
       const valor = (key) => String(data.get(key) || "").trim();
       return {
         item: { category_id: data.get("category_id"), name: valor("name"), description: valor("description") || null },
-        unit: {
-          inventory_code: valor("inventory_code"), location: valor("location"), custody: valor("custody"),
-          condition: valor("condition"), serial_number: valor("serial_number") || "Sin serie",
-          accessories: valor("accessories").split(",").map((item) => item.trim()).filter(Boolean),
-        },
+        unit: datosUnidad(data),
       };
     }, "Bien registrado.", loadInventory);
+  });
+
+  const fichaExistente = document.querySelector("#unit-form");
+  fichaExistente.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    submitJsonForm(fichaExistente, "/inventory/units", (data) => ({
+      item_card_id: data.get("item_card_id"), ...datosUnidad(data),
+    }), "Unidad registrada.", loadInventory);
   });
 
   const dialogoUnidad = document.querySelector("#unit-editor");

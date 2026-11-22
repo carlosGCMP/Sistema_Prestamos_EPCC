@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from os import getenv
+from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,10 +40,7 @@ def registrar_otra_unidad(client: TestClient, flujo: dict[str, str]) -> str:
             "item": {"category_id": flujo["categoria"], "name": "Proyector de prueba"},
             "unit": {
                 "inventory_code": "EPCC-PR-02",
-                "serial_number": "Sin serie",
                 "location": "Laboratorio",
-                "custody": "EPCC",
-                "condition": "Bueno",
             },
         },
     )
@@ -139,6 +137,14 @@ def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
     interno = client.get("/inventory/units?search=Proyector", headers=admin).json()[0]
     assert "serial_number" not in publico and "custody" not in publico
     assert interno["serial_number"] == "Sin serie"
+    assert interno["custody"] == "Sin asignar"
+    assert interno["condition"] == "Sin verificar"
+    assert publico["item_type_id"] == flujo["tipo"]
+    r = client.post("/reservations", headers=alumno, json=datos_reserva(flujo, unidad))
+    assert r.status_code == 201, r.text
+    assert r.json()["unit_code"] == "EPCC-PR-02"
+    listado = client.get("/reservations", headers=alumno).json()
+    assert listado[0]["unit_name"] == "Proyector de prueba"
     estado = f"/inventory/units/{unidad}/state"
     assert (
         client.patch(
@@ -153,6 +159,10 @@ def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
         == 200
     )
     assert client.get("/inventory/availability", headers=alumno, params=filtros).json() == []
+    assert (
+        client.post("/reservations", headers=alumno, json=datos_reserva(flujo, unidad)).status_code
+        == 409
+    )
     assert (
         client.patch(
             estado, headers=admin, json={"state": "DISPONIBLE", "reason": "Reparación concluida"}
@@ -176,6 +186,25 @@ def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
     )
     assert duplicada.status_code == 409
     assert len(client.get("/inventory/items", headers=admin).json()) == cantidad
+    ficha = client.post(
+        "/inventory/items",
+        headers=admin,
+        json={"category_id": flujo["categoria"], "name": "Ficha anterior sin unidad"},
+    )
+    assert ficha.status_code == 201, ficha.text
+    pendientes = client.get("/inventory/items?without_unit=true", headers=admin).json()
+    assert [f["id"] for f in pendientes] == [ficha.json()["id"]]
+    completada = client.post(
+        "/inventory/units",
+        headers=admin,
+        json={
+            "item_card_id": ficha.json()["id"],
+            "inventory_code": "EPCC-EX-01",
+            "location": "Laboratorio",
+        },
+    )
+    assert completada.status_code == 201, completada.text
+    assert client.get("/inventory/items?without_unit=true", headers=admin).json() == []
 
 
 def test_politica_aplicable_y_resumen_academico_validan_identidad(
@@ -208,6 +237,14 @@ def test_politica_aplicable_y_resumen_academico_validan_identidad(
     )
     assert termino.status_code == 201
     assert client.post("/academic/records", headers=admin, json=registro).status_code == 200
+    suspendido = client.post(
+        "/academic/records", headers=admin, json={**registro, "situacion": "SUSPENDIDO"}
+    )
+    assert suspendido.status_code == 200, suspendido.text
+    # El resumen académico es informativo. Las reglas de reserva siguen usando el rol.
+    assert (
+        client.post("/reservations", headers=alumno, json=datos_reserva(flujo)).status_code == 201
+    )
     assert (
         client.post(
             "/academic/enrollments",
@@ -359,23 +396,65 @@ def test_reportes_distingue_reserva_sin_entrega(
 def test_confirmaciones_concurrentes(client: TestClient, flujo_basico: dict[str, str]) -> None:
     alumno = auth(flujo_basico, "estudiante")
     admin = auth(flujo_basico)
-    ids = []
-    for _ in range(2):
-        r = client.post("/reservations", headers=alumno, json=datos_reserva(flujo_basico))
+    otra_persona = client.post(
+        "/people",
+        headers=admin,
+        json={
+            "document_type": "DNI",
+            "document_number": "11223345",
+            "first_names": "Silvia",
+            "last_names": "Docente",
+            "institutional_email": "docente@example.test",
+            "role": "DOCENTE",
+            "school_affiliation": "EPCC",
+            "start_date": LUNES.date().isoformat(),
+            "username": "docente",
+            "password": "clave-docente-de-prueba",
+            "teacher_code": "DOC-02",
+            "specialty": "Computación",
+        },
+    )
+    assert otra_persona.status_code == 201, otra_persona.text
+    login = client.post(
+        "/auth/token", data={"username": "docente", "password": "clave-docente-de-prueba"}
+    )
+    assert login.status_code == 200, login.text
+    docente = {"Authorization": "Bearer " + login.json()["access_token"]}
+    inicio = Barrier(2, timeout=10)
+
+    def solicitar(encabezado: dict[str, str]) -> str:
+        inicio.wait()
+        r = client.post("/reservations", headers=encabezado, json=datos_reserva(flujo_basico))
         assert r.status_code == 201, r.text
-        ids.append(r.json()["id"])
+        return r.json()["id"]
 
     def confirmar(ident: str) -> int:
+        inicio.wait()
         return client.post(
             f"/reservations/{ident}/decision", headers=admin, json={"confirm": True}
         ).status_code
 
     with ThreadPoolExecutor(max_workers=2) as ejecutor:
+        ids = list(ejecutor.map(solicitar, [alumno, docente]))
         assert sorted(ejecutor.map(confirmar, ids)) == [200, 409]
     assert sorted(r["state"] for r in client.get("/reservations", headers=admin).json()) == [
         "CONFIRMADA",
         "PENDIENTE",
     ]
+    intervalo = datos_reserva(flujo_basico)
+    filtros = {
+        "starts_at": intervalo["starts_at"],
+        "ends_at": intervalo["ends_at"],
+        "search": "EPCC-001",
+    }
+    assert client.get("/inventory/availability", headers=docente, params=filtros).json() == []
+    conflicto = client.post("/reservations", headers=docente, json=intervalo)
+    assert conflicto.status_code == 409 and "cruza" in conflicto.json()["detail"]
+
+    filtros["starts_at"] = intervalo["ends_at"]
+    filtros["ends_at"] = (LUNES + timedelta(hours=4)).isoformat()
+    libre = client.get("/inventory/availability", headers=docente, params=filtros)
+    assert [unidad["id"] for unidad in libre.json()] == [flujo_basico["unidad"]]
 
 
 @pytest.mark.skipif(not getenv("EPCC_TEST_POSTGRES_URL"), reason="Requiere PostgreSQL")

@@ -152,12 +152,14 @@ class ItemOut(ORMModel):
 
 
 class UnitFields(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     inventory_code: str = Field(min_length=2, max_length=50)
-    serial_number: str = Field(min_length=1, max_length=100)
+    serial_number: str = Field(default="Sin serie", min_length=1, max_length=100)
     acquisition_date: date | None = None
     location: str = Field(min_length=1, max_length=100)
-    custody: str = Field(min_length=2, max_length=150)
-    condition: str = Field(min_length=2, max_length=100)
+    custody: str = Field(default="Sin asignar", min_length=2, max_length=150)
+    condition: str = Field(default="Sin verificar", min_length=2, max_length=100)
     accessories: list[str] = Field(default_factory=list)
 
 
@@ -271,6 +273,8 @@ class ReservationOut(ORMModel):
     applicant_id: Id
     applicant_name: str
     unit_id: Id
+    unit_code: str
+    unit_name: str
     starts_at: datetime
     ends_at: datetime
     intended_use: str

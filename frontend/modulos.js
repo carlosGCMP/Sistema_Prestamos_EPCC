@@ -2,10 +2,9 @@ import { fechaLima } from "./consolidacion.js";
 
 // Pantallas de políticas, préstamos y datos académicos. Sin bibliotecas externas.
 export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
-  makeCell, dateLabel, isAdmin, getCatalogo, refrescar, abrirSancion }) {
+  makeCell, dateLabel, isAdmin, refrescar, abrirSancion }) {
   let politicas = [];
   let reservas = [];
-  let registros = [];
 
   function boton(texto, accion) {
     const elemento = document.createElement("button");
@@ -43,15 +42,10 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
   function actualizarReservas(filas) {
     reservas = filas;
     const momento = Date.now();
-    const catalogo = getCatalogo();
     const vigentes = filas.filter((reserva) => reserva.state === "CONFIRMADA" &&
       new Date(reserva.starts_at).getTime() <= momento && momento < new Date(reserva.ends_at).getTime());
     fillSelect(document.querySelector('#loan-form [name="reservation_id"]'), vigentes,
-      (reserva) => {
-        const unidad = catalogo.units.find((item) => item.id === reserva.unit_id);
-        const ficha = catalogo.items.find((item) => item.id === unidad?.item_card_id);
-        return `Reserva ${reserva.id} · ${unidad?.inventory_code || `unidad ${reserva.unit_id}`} · ${ficha?.name || "bien"} · vence ${dateLabel(reserva.ends_at)}`;
-      },
+      (reserva) => `Reserva ${reserva.id} · ${reserva.unit_code} · ${reserva.unit_name} · vence ${dateLabel(reserva.ends_at)}`,
       "Selecciona una reserva confirmada en horario vigente");
   }
 
@@ -151,8 +145,10 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
       const desde = datos.get("valid_from");
       const hasta = datos.get("valid_until");
       if (desde && hasta && hasta <= desde) throw new Error("El fin de vigencia debe ser posterior al inicio.");
+      const { item_type_id: tipo, role: rol } = formularioPolitica.elements;
+      const nombre = String(datos.get("name")).trim() || `${tipo.selectedOptions[0].text} · ${rol.selectedOptions[0].text}`;
       return {
-        name: String(datos.get("name")).trim(), role: datos.get("role"), item_type_id: datos.get("item_type_id"),
+        name: nombre, role: datos.get("role"), item_type_id: datos.get("item_type_id"),
         max_units: Number(datos.get("max_units")), max_duration: Number(datos.get("max_duration")),
         permitted: datos.get("permitted") === "on", duration_unit: "DIAS",
         valid_from: desde ? fechaLima(desde).toISOString() : null,
@@ -165,13 +161,13 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
   });
 
   async function cargarPoliticas() {
-    const tipos = getCatalogo().types;
     const filtros = document.querySelector("#policy-filters");
     const consulta = new URLSearchParams();
     for (const [clave, valor] of new FormData(filtros)) {
       if (valor) consulta.set(clave, clave === "current" ? "true" : valor);
     }
-    politicas = await request(`/policies?${consulta}`);
+    const [tipos, resultado] = await Promise.all([request("/inventory/types"), request(`/policies?${consulta}`)]);
+    politicas = resultado;
     fillSelect(filtros.elements.item_type_id, tipos, (tipo) => tipo.name, "Todos los tipos");
     filtros.elements.item_type_id.disabled = false;
     const formularioConsulta = document.querySelector("#policy-lookup");
@@ -180,7 +176,9 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
       const personas = await request("/people?limit=500");
       fillSelect(formularioConsulta.elements.person_id, personas, (persona) => persona.full_name, "Selecciona persona");
     }
-    fillSelect(formularioPolitica.elements.item_type_id, tipos, (tipo) => tipo.name, "Selecciona tipo de bien");
+    const tiposActivos = tipos.filter((tipo) => tipo.active);
+    fillSelect(formularioPolitica.elements.item_type_id, tiposActivos, (tipo) => tipo.name, "Selecciona tipo de bien");
+    formularioPolitica.querySelector('button[type="submit"]').disabled = tiposActivos.length === 0;
     const cuerpo = document.querySelector("#policies-table");
     cuerpo.replaceChildren();
     for (const politica of politicas) {
@@ -238,64 +236,110 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
       return Object.fromEntries(datos.entries());
     }, "Período registrado.", cargarAcademico);
   });
-  const formularioRegistro = document.querySelector("#academic-record-form");
-  formularioRegistro.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    submitJsonForm(formularioRegistro, "/academic/records", (datos) => {
-      const salida = Object.fromEntries(datos.entries());
-      for (const campo of ["promedio_acumulado", "creditos_aprobados", "creditos_reprobados", "creditos_cursando"]) salida[campo] = Number(salida[campo]);
-      return salida;
-    }, "Información académica guardada.", cargarAcademico);
-  });
-  const formularioMatricula = document.querySelector("#academic-matricula-form");
-  formularioMatricula.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    submitJsonForm(formularioMatricula, "/academic/enrollments", (datos) => Object.fromEntries(datos.entries()),
-      "Matrícula registrada.", cargarAcademico);
-  });
+  const formularioEstudiante = document.querySelector("#academic-student-form");
+  const { persona_id: estudiante, id_semestre: periodo, situacion } = formularioEstudiante.elements;
+  const mensaje = document.querySelector("#academic-form-status");
+  const historial = document.querySelector("#academic-history");
+  let periodosAcademicos = [];
+  let resumenAcademico = null;
+  let consultaAcademica = 0;
+  let guardandoAcademico = false;
+
+  function actualizarAccionesAcademicas() {
+    for (const boton of formularioEstudiante.querySelectorAll('button[type="submit"]')) {
+      boton.disabled = guardandoAcademico || !estudiante.value || !periodo.value;
+    }
+  }
+
+  function mostrarSituacion() {
+    const seleccionado = periodosAcademicos.find((fila) => fila.id_semestre === periodo.value);
+    situacion.value = resumenAcademico && resumenAcademico.periodo === seleccionado?.nombre_semestre
+      ? resumenAcademico.situacion : "";
+    actualizarAccionesAcademicas();
+  }
+
+  async function cargarHistorialAcademico() {
+    const persona = estudiante.value;
+    const consulta = ++consultaAcademica;
+    historial.hidden = true;
+    resumenAcademico = null;
+    mostrarSituacion();
+    if (!persona) return;
+    const parametros = new URLSearchParams({ person_id: persona });
+    const [registros, matriculas] = await Promise.all([
+      request(`/academic/records?${parametros}`),
+      request(`/academic/enrollments?${parametros}`),
+    ]);
+    if (consulta !== consultaAcademica) return;
+
+    resumenAcademico = registros[0] || null;
+    const estado = document.querySelector("#academic-current-status");
+    const etiqueta = [...situacion.options].find((opcion) => opcion.value === resumenAcademico?.situacion);
+    estado.textContent = resumenAcademico
+      ? `Última situación registrada · ${etiqueta?.text || resumenAcademico.situacion} · ${resumenAcademico.periodo}`
+      : "Sin situación académica registrada.";
+    const tabla = document.querySelector("#academic-matriculas-table");
+    tabla.replaceChildren();
+    for (const matricula of matriculas) fila(tabla, [matricula.nombre_semestre, dateLabel(matricula.fecha_matricula)]);
+    document.querySelector("#academic-matriculas-empty").hidden = matriculas.length > 0;
+    historial.hidden = false;
+    mostrarSituacion();
+  }
 
   async function cargarAcademico() {
     if (!isAdmin()) return;
-    const [estudiantes, periodos, informacion, matriculas] = await Promise.all([
-      request("/academic/students"), request("/academic/terms"), request("/academic/records"), request("/academic/enrollments"),
-    ]);
-    const filtro = document.querySelector("#academic-person-filter");
-    fillSelect(filtro, estudiantes, (persona) => `${persona.name} · ${persona.cui || persona.id}`, "Todos los estudiantes");
-    const elegido = filtro.value;
-    const informacionFiltrada = informacion.filter((registro) => !elegido || registro.persona_id === elegido);
-    const matriculasFiltradas = matriculas.filter((matricula) => !elegido || matricula.persona_id === elegido);
-    registros = informacionFiltrada;
-    for (const formulario of [formularioRegistro, formularioMatricula]) {
-      fillSelect(formulario.elements.persona_id, estudiantes, (persona) => `${persona.name} · ${persona.cui || persona.id}`, "Selecciona estudiante");
-      if (elegido) formulario.elements.persona_id.value = elegido;
+    const [estudiantes, periodos] = await Promise.all([request("/academic/students"), request("/academic/terms")]);
+    periodosAcademicos = periodos;
+    fillSelect(estudiante, estudiantes, (persona) => `${persona.name} · ${persona.cui || persona.id}`, "Selecciona estudiante");
+    fillSelect(periodo, periodos.map((fila) => ({ ...fila, id: fila.id_semestre })),
+      (fila) => fila.nombre_semestre, "Selecciona período");
+    mensaje.textContent = !periodos.length ? "Crea un período académico para registrar una matrícula." : "";
+    const tabla = document.querySelector("#academic-periods-table");
+    tabla.replaceChildren();
+    for (const filaPeriodo of periodos) {
+      fila(tabla, [filaPeriodo.nombre_semestre, filaPeriodo.fecha_inicio, filaPeriodo.fecha_fin]);
     }
-    fillSelect(formularioMatricula.elements.id_semestre, periodos.map((periodo) => ({ ...periodo, id: periodo.id_semestre })),
-      (periodo) => periodo.nombre_semestre, "Selecciona período");
-    fillSelect(formularioRegistro.elements.periodo, periodos.map((periodo) => ({
-      ...periodo, id: periodo.nombre_semestre,
-    })), (periodo) => `${periodo.nombre_semestre} · ${periodo.fecha_inicio} – ${periodo.fecha_fin}`,
-    "Selecciona período registrado");
-    const tablaPeriodos = document.querySelector("#academic-periods-table");
-    const tablaRegistros = document.querySelector("#academic-records-table");
-    const tablaMatriculas = document.querySelector("#academic-matriculas-table");
-    [tablaPeriodos, tablaRegistros, tablaMatriculas].forEach((cuerpo) => cuerpo.replaceChildren());
-    periodos.forEach((periodo) => fila(tablaPeriodos, [periodo.nombre_semestre, periodo.fecha_inicio, periodo.fecha_fin]));
-    for (const registro of registros) {
-      const elemento = fila(tablaRegistros, [registro.cui, registro.estudiante, registro.periodo,
-        registro.situacion, registro.promedio_acumulado, registro.creditos_aprobados,
-        registro.creditos_reprobados, registro.creditos_cursando]);
-      makeCell(elemento, "").append(boton("Editar", () => {
-        for (const campo of ["persona_id", "periodo", "situacion", "promedio_acumulado", "creditos_aprobados", "creditos_reprobados", "creditos_cursando"]) formularioRegistro.elements[campo].value = registro[campo];
-        formularioRegistro.scrollIntoView({ behavior: "smooth" });
-      }));
-    }
-    matriculasFiltradas.forEach((matricula) => fila(tablaMatriculas, [matricula.cui, matricula.estudiante, matricula.nombre_semestre, dateLabel(matricula.fecha_matricula)]));
     document.querySelector("#academic-periods-empty").hidden = periodos.length > 0;
-    document.querySelector("#academic-records-empty").hidden = registros.length > 0;
-    document.querySelector("#academic-matriculas-empty").hidden = matriculasFiltradas.length > 0;
+    await cargarHistorialAcademico();
   }
 
-  document.querySelector("#academic-person-filter").addEventListener("change", () => cargarAcademico().catch((error) => showToast(error.message, true)));
+  estudiante.addEventListener("change", () => {
+    mensaje.textContent = "";
+    cargarHistorialAcademico().catch((error) => { mensaje.textContent = error.message; });
+  });
+  periodo.addEventListener("change", () => {
+    mensaje.textContent = "";
+    mostrarSituacion();
+  });
+  formularioEstudiante.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (guardandoAcademico || !estudiante.value || !periodo.value) return;
+    const esSituacion = evento.submitter?.value === "situacion";
+    if (esSituacion && !situacion.value) {
+      mensaje.textContent = "Selecciona la situación que quieres registrar.";
+      situacion.focus();
+      return;
+    }
+    const datos = esSituacion
+      ? { persona_id: estudiante.value, periodo: periodosAcademicos.find((fila) => fila.id_semestre === periodo.value).nombre_semestre, situacion: situacion.value }
+      : { persona_id: estudiante.value, id_semestre: periodo.value };
+    guardandoAcademico = true;
+    actualizarAccionesAcademicas();
+    mensaje.textContent = "Guardando…";
+    try {
+      await request(esSituacion ? "/academic/records" : "/academic/enrollments", {
+        method: "POST", body: JSON.stringify(datos),
+      });
+      mensaje.textContent = esSituacion ? "Situación registrada." : "Matrícula registrada.";
+      try { await cargarHistorialAcademico(); }
+      catch { mensaje.textContent += " Pulsa Actualizar para consultar el historial."; }
+    } catch (error) {
+      mensaje.textContent = error.message;
+    } finally {
+      guardandoAcademico = false;
+      actualizarAccionesAcademicas();
+    }
+  });
 
   for (const cerrar of document.querySelectorAll('[data-action="cerrar-modal"]')) {
     cerrar.addEventListener("click", () => { cerrar.closest(".modal").hidden = true; });
@@ -304,5 +348,5 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     if (evento.key === "Escape") document.querySelectorAll(".modal").forEach((modal) => { modal.hidden = true; });
   });
   return { cargarPoliticas, cargarPrestamos, cargarAcademico, actualizarReservas,
-    limpiar() { politicas = []; reservas = []; registros = []; } };
+    limpiar() { politicas = []; reservas = []; consultaAcademica++; resumenAcademico = null; historial.hidden = true; } };
 }

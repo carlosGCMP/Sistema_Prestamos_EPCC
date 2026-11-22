@@ -467,11 +467,20 @@ class Reservation(Base):
         "fecha_solicitud", UTCDateTime(), server_default=func.now()
     )
     applicant: Mapped[Solicitante] = relationship()
+    unit: Mapped[PhysicalUnit] = relationship()
 
     @property
     def applicant_name(self) -> str:
         """Nombre de presentación; los vínculos siguen utilizando sus identificadores."""
         return self.applicant.person.full_name
+
+    @property
+    def unit_code(self) -> str:
+        return self.unit.inventory_code
+
+    @property
+    def unit_name(self) -> str:
+        return self.unit.item_name
 
     @property
     def operational_state(self) -> str:

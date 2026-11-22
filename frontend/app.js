@@ -261,12 +261,8 @@ async function loadDashboard() {
   if (vista === "sanctions-view") return sanciones.cargar();
   if (vista === "people-view") return loadPeople();
   if (vista === "academic-view") return modulos.cargarAcademico();
-  if (vista === "policies-view") {
-    await loadInventory();
-    return modulos.cargarPoliticas();
-  }
+  if (vista === "policies-view") return modulos.cargarPoliticas();
   if (vista === "reservations-view" || vista === "loans-view") {
-    await loadInventory();
     await loadReservations();
     if (vista === "loans-view") return modulos.cargarPrestamos();
     return;
@@ -274,51 +270,55 @@ async function loadDashboard() {
   return loadInventory();
 }
 
-let inventoryCache = { categories: [], types: [], items: [], units: [] };
-
 async function loadInventory() {
-  const [categories, types, items, units] = await Promise.all([
-    request("/inventory/categories"), request("/inventory/types"),
-    request("/inventory/items"), request("/inventory/units"),
+  const administrar = isAdmin();
+  const [types, categories, freeCards] = await Promise.all([
+    request("/inventory/types"),
+    administrar ? request("/inventory/categories") : [],
+    administrar ? request("/inventory/items?without_unit=true") : [],
   ]);
-  inventoryCache = { categories, types, items, units };
-  renderUnits(units, items, types);
-  fillSelect(document.querySelector('#inventory-quick [name="category_id"]'), categories.filter((c) => c.active), (c) => c.name, "Selecciona categoría");
-  fillSelect(document.querySelector('#category-form [name="item_type_id"]'), types, (item) => item.name, "Selecciona tipo");
-  fillSelect(document.querySelector('#item-form [name="category_id"]'), categories, (category) => {
-    const type = types.find((item) => item.id === category.item_type_id);
-    return `${category.name} · ${type?.name || "tipo"}`;
-  }, "Selecciona categoría");
-  const freeCards = items.filter((item) => !units.some((unit) => unit.item_card_id === item.id));
-  fillSelect(document.querySelector('#unit-form [name="item_card_id"]'), freeCards, (item) => {
-    const category = categories.find((entry) => entry.id === item.category_id);
-    return `${item.name} · ${category?.name || "categoría"}`;
+  await buscarUnidades(types);
+  if (!administrar) return;
+  const tiposActivos = new Map(types.filter((tipo) => tipo.active).map((tipo) => [tipo.id, tipo.name]));
+  const categoriasActivas = categories.filter((categoria) => categoria.active && tiposActivos.has(categoria.item_type_id));
+  const alta = document.querySelector("#inventory-quick");
+  fillSelect(alta.elements.category_id, categoriasActivas, (categoria) => `${tiposActivos.get(categoria.item_type_id)} · ${categoria.name}`, "Selecciona categoría");
+  alta.querySelector('button[type="submit"]').disabled = categoriasActivas.length === 0;
+  document.querySelector("#inventory-category-help").hidden = categoriasActivas.length > 0;
+  const clasificacion = document.querySelector("#category-form");
+  fillSelect(clasificacion.elements.item_type_id, types.filter((tipo) => tipo.active), (tipo) => tipo.name, "Selecciona tipo");
+  clasificacion.querySelector('button[type="submit"]').disabled = tiposActivos.size === 0;
+  document.querySelector("#complete-card").hidden = freeCards.length === 0;
+  fillSelect(document.querySelector('#unit-form [name="item_card_id"]'), freeCards, (ficha) => {
+    const categoria = categories.find((entrada) => entrada.id === ficha.category_id);
+    const tipo = tiposActivos.get(ficha.item_type_id);
+    return [ficha.name, tipo, categoria?.name].filter(Boolean).join(" · ");
   }, "Selecciona ficha sin unidad");
 }
-document.querySelector("#inventory-filter").addEventListener("submit", async (evento) => {
-  evento.preventDefault();
-  const texto = document.querySelector("#inventory-search").value.trim();
-  try {
-    const consulta = texto ? "?search=" + encodeURIComponent(texto) : "";
-    const unidades = await request("/inventory/units" + consulta);
-    renderUnits(unidades, inventoryCache.items, inventoryCache.types);
-  } catch (error) { showToast(error.message, true); }
-});
 
-function itemName(itemId, items = inventoryCache.items) {
-  return items.find((item) => item.id === itemId)?.name || "Bien";
+async function buscarUnidades(types) {
+  const campo = document.querySelector("#inventory-search");
+  const texto = campo.value.trim();
+  const consulta = texto ? "?search=" + encodeURIComponent(texto) : "";
+  const unidades = await request("/inventory/units" + consulta);
+  if (campo.value.trim() === texto) renderUnits(unidades, types);
 }
 
-function renderUnits(units, items, types) {
+document.querySelector("#inventory-filter").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  request("/inventory/types")
+    .then(buscarUnidades)
+    .catch((error) => showToast(error.message, true));
+});
+
+function renderUnits(units, types) {
   const body = document.querySelector("#units-table");
   body.replaceChildren();
   for (const unit of units) {
     const row = document.createElement("tr");
     makeCell(row, unit.inventory_code);
-    const itemCell = makeCell(row, unit.item_name || itemName(unit.item_card_id, items));
-    const item = items.find((entry) => entry.id === unit.item_card_id);
-    const type = types.find((entry) => entry.id === item?.item_type_id);
-    itemCell.title = type?.name || "";
+    const tipo = types.find((entry) => entry.id === unit.item_type_id);
+    makeCell(row, unit.item_name).title = tipo?.name || "";
     makeCell(row, unit.location);
     makeCell(row, unit.condition);
     addBadge(makeCell(row, ""), unit.state);
@@ -349,8 +349,7 @@ async function loadReservations() {
   body.replaceChildren();
   for (const reservation of reservations) {
     const row = document.createElement("tr");
-    const unit = inventoryCache.units.find((entry) => entry.id === reservation.unit_id);
-    makeCell(row, unit?.inventory_code || reservation.unit_id);
+    makeCell(row, `${reservation.unit_code} · ${reservation.unit_name}`);
     if (isAdmin()) makeCell(row, reservation.applicant_name);
     makeCell(row, dateLabel(reservation.starts_at));
     makeCell(row, dateLabel(reservation.ends_at));
@@ -489,7 +488,6 @@ async function decideReservation(reservationId, confirm) {
     });
     showToast(confirm ? "Reserva confirmada." : "Reserva rechazada.");
     await loadReservations();
-    await loadInventory();
   } catch (error) { showToast(error.message, true); }
 }
 
@@ -509,7 +507,6 @@ async function cancelReservation(reservationId) {
     await request(`/reservations/${reservationId}/cancel${consulta}`, { method: "POST" });
     showToast("Reserva cancelada.");
     await loadReservations();
-    await loadInventory();
   } catch (error) { showToast(error.message, true); }
 }
 
@@ -549,35 +546,6 @@ document.querySelector("#type-form").addEventListener("submit", (event) => {
   const form = event.currentTarget;
   submitJsonForm(form, "/inventory/types", (data) => ({ name: requiredText(data, "name"), lendable: data.get("lendable") === "on" }), "Tipo de bien creado.", loadInventory);
 });
-document.querySelector("#item-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  submitJsonForm(form, "/inventory/items", (data) => {
-    const attributes = {};
-    for (const line of requiredText(data, "caracteristicas").split("\n").filter((value) => value.trim())) {
-      const separator = line.indexOf(":");
-      const name = line.slice(0, separator).trim();
-      const value = line.slice(separator + 1).trim();
-      if (separator < 1 || !value || Object.hasOwn(attributes, name)) {
-        throw new Error("Cada característica debe tener nombre y valor separados por dos puntos, sin nombres repetidos.");
-      }
-      Object.defineProperty(attributes, name, { value, enumerable: true });
-    }
-    return { category_id: data.get("category_id"), name: requiredText(data, "name"), description: requiredText(data, "description") || null, attributes };
-  }, "Ficha creada.", loadInventory);
-});
-document.querySelector("#unit-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  submitJsonForm(form, "/inventory/units", (data) => ({
-    item_card_id: data.get("item_card_id"), inventory_code: requiredText(data, "inventory_code"),
-    serial_number: requiredText(data, "serial_number"), location: requiredText(data, "location"),
-    acquisition_date: data.get("acquisition_date") || null,
-    custody: requiredText(data, "custody"), condition: requiredText(data, "condition"),
-    accessories: requiredText(data, "accessories").split(",").map((part) => part.trim()).filter(Boolean),
-  }), "Unidad registrada.", loadInventory);
-});
-
 document.querySelector('#person-form [name="role"]').addEventListener("change", (event) => {
   const rol = event.target.value;
   const configurar = (selector, visible, requeridos = []) => {
@@ -638,7 +606,6 @@ document.querySelector("#reservation-form").addEventListener("submit", (event) =
     intended_use: requiredText(data, "intended_use"),
   }), "Solicitud de reserva enviada.", async () => {
     limpiarDisponibilidad();
-    await loadInventory();
     await loadReservations();
   });
 });
@@ -683,10 +650,9 @@ document.querySelector("#availability-search").addEventListener("click", async (
     const unidades = await request(`/inventory/availability?${params}`);
     if (criterio.join("|") !== [starts_at.value, ends_at.value, search.value].join("|")) return;
     for (const unidad of unidades) {
-      const ficha = inventoryCache.items.find((item) => item.id === unidad.item_card_id);
-      tipoPorUnidad.set(unidad.id, unidad.item_type_id || ficha?.item_type_id);
+      tipoPorUnidad.set(unidad.id, unidad.item_type_id);
     }
-    fillSelect(unidadReserva, unidades, (unidad) => `${unidad.inventory_code} · ${unidad.item_name || itemName(unidad.item_card_id)}`, "Selecciona un ejemplar");
+    fillSelect(unidadReserva, unidades, (unidad) => `${unidad.inventory_code} · ${unidad.item_name}`, "Selecciona un ejemplar");
     estadoDisponibilidad.textContent = unidades.length
       ? `${unidades.length} ${unidades.length === 1 ? "ejemplar disponible" : "ejemplares disponibles"}`
       : "No hay ejemplares para ese intervalo. Prueba otro horario.";
@@ -724,7 +690,7 @@ async function verificarConexion() {
 }
 
 const modulos = crearModulos({ request, showToast, submitJsonForm, fillSelect, makeCell,
-  dateLabel, isAdmin, getCatalogo: () => inventoryCache, refrescar: loadDashboard,
+  dateLabel, isAdmin, refrescar: loadDashboard,
   abrirSancion(prestamo) { activateView("sanctions-view", false); return sanciones.cargar(prestamo.id); } });
 const reportes = crearReportes({ request, isAdmin, fillSelect, makeCell, dateLabel });
 const gestion = crearGestion({ request, showToast, submitJsonForm, loadPeople, loadInventory });
