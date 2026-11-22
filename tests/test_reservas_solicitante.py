@@ -2,14 +2,23 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.application import reservas
 from app.infrastructure.models import Person, Role
+
+INICIO = datetime(2026, 11, 23, 14, tzinfo=UTC)  # Lunes, 09:00 en Lima.
+
+
+@pytest.fixture(autouse=True)
+def reloj_reservas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(reservas, "ahora", lambda: INICIO - timedelta(days=1))
 
 
 def solicitar(client: TestClient, token: str, unidad: str) -> dict:
-    inicio = datetime.now(UTC) + timedelta(days=1)
+    inicio = INICIO
     respuesta = client.post(
         "/reservations",
         headers={"Authorization": token},

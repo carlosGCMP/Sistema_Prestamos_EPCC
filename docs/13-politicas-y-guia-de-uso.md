@@ -34,8 +34,12 @@ que empieza a las 10:00. Un préstamo vencido sigue ocupando cupo hasta la devol
 | Estudiante | **3 días corridos: 72 horas** |
 | Docente o profesor | **7 días corridos: 168 horas** |
 
-Se cuentan sábados, domingos y feriados. Una reserva de estudiante que empieza el
-miércoles a las 10:00 puede terminar como máximo el sábado a las 10:00.
+El inicio y el fin deben caer de lunes a viernes, entre las 09:00 y las 18:00
+(hora de Lima, ambos límites incluidos). El plazo sigue contando días corridos:
+por ejemplo, de viernes a las 16:00 a lunes a las 16:00 transcurren 72 horas.
+La entrega, el vencimiento indicado al entregar y la devolución se validan
+con el mismo horario. La consulta, solicitud anticipada y cancelación por web
+están disponibles fuera del horario. El sistema no tiene un calendario de feriados.
 
 El administrador puede publicar un límite menor para un tipo de bien, pero no
 puede superar los topes de 3 y 7 días ni el máximo de 2 bienes. La reserva debe
@@ -129,10 +133,13 @@ La matrícula y la información académica son registros separados. No se supone
 cuarta matrícula ni se aplican bloqueos académicos que no hayan sido acordados.
 Estas siete políticas no exigen un promedio o matrícula determinados para reservar.
 
-## Qué no está incluido
+### Sanciones
 
-No se aplican multas, garantías, sanciones, renovaciones ni prórrogas en esta versión.
-Que existan sus tablas en PostgreSQL no significa que se hayan habilitado sus procesos.
+Un administrador puede registrar una advertencia o un bloqueo de nuevas reservas
+desde un préstamo. El titular puede consultar y apelar la decisión. La apelación
+suspende el bloqueo hasta que se resuelva. Registrar una sanción exige motivo
+y conserva el historial. El alcance de esta versión cubre sanciones manuales y
+los recorridos descritos en la [guía de consolidación](17-consolidacion-implementada.md).
 
 ## Si algo falla
 

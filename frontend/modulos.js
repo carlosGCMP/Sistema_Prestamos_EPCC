@@ -1,6 +1,8 @@
+import { fechaLima } from "./consolidacion.js";
+
 // Pantallas de políticas, préstamos y datos académicos. Sin bibliotecas externas.
 export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
-  makeCell, dateLabel, isAdmin, getCatalogo, refrescar }) {
+  makeCell, dateLabel, isAdmin, getCatalogo, refrescar, abrirSancion }) {
   let politicas = [];
   let reservas = [];
   let registros = [];
@@ -22,9 +24,7 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
   }
 
   function fechaLocal(valor) {
-    const fecha = new Date(valor);
-    const parte = (numero) => String(numero).padStart(2, "0");
-    return `${fecha.getFullYear()}-${parte(fecha.getMonth() + 1)}-${parte(fecha.getDate())}T${parte(fecha.getHours())}:${parte(fecha.getMinutes())}`;
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Lima", dateStyle: "short", timeStyle: "short" }).format(new Date(valor)).replace(" ", "T");
   }
 
   function detalle(titulo, lineas) {
@@ -66,7 +66,7 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     evento.preventDefault();
     submitJsonForm(formularioPrestamo, "/loans", (datos) => ({
       origin_reservation_id: datos.get("reservation_id"),
-      due_at: new Date(datos.get("due_date")).toISOString(),
+      due_at: fechaLima(datos.get("due_date")).toISOString(),
       use_mode: datos.get("modalidad_uso"),
       delivered_condition: String(datos.get("condicion_entrega")).trim(),
       delivered_accessories: String(datos.get("accesorios_entregados")).split(",").map((valor) => valor.trim()).filter(Boolean),
@@ -80,6 +80,7 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     const accesorios = document.querySelector("#modal-devolver-accesorios");
     const destino = document.querySelector("#modal-devolver-destino");
     condicion.value = "";
+    document.querySelector("#return-accessories").textContent = `Accesorios entregados: ${prestamo.delivered_accessories.join(", ") || "Ninguno"}`;
     accesorios.value = "";
     destino.value = "DISPONIBLE";
     const aceptar = modal.querySelector('[data-action="aceptar-modal"]');
@@ -104,7 +105,11 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
   }
 
   async function cargarPrestamos() {
-    const prestamos = await request("/loans");
+    const todos = await request("/loans");
+    const filtro = document.querySelector("#loans-filter").value;
+    const abiertos = todos.filter((p) => ["ACTIVO", "VENCIDO"].includes(p.state));
+    const prestamos = todos.filter((p) => !filtro || (filtro === "ABIERTOS" ? abiertos.includes(p) : p.state === filtro));
+    document.querySelector("#loans-queue").textContent = `${abiertos.length} por recibir · ${abiertos.filter((p) => p.state === "VENCIDO").length} atrasados`;
     const cuerpo = document.querySelector("#loans-table");
     cuerpo.replaceChildren();
     const nombres = { ACTIVO: "En préstamo", VENCIDO: "Vencido", DEVUELTO: "Devuelto", CERRADO_POR_PERDIDA: "Cerrado por pérdida" };
@@ -118,6 +123,7 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
       if (isAdmin() && ["ACTIVO", "VENCIDO"].includes(prestamo.state)) {
         acciones.append(boton("Devolver", () => abrirDevolucion(prestamo)));
       }
+      if (isAdmin()) acciones.append(boton("Registrar sanción", () => abrirSancion(prestamo)));
       acciones.append(boton("Detalle", () => detalle(`Préstamo de ${prestamo.unit_code}`, [
         `Solicitante: ${prestamo.applicant_name}.`,
         `Condición al entregar: ${prestamo.delivered_condition}.`,
@@ -130,6 +136,8 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     document.querySelector("#loans-empty").hidden = prestamos.length > 0;
     actualizarReservas(reservas);
   }
+
+  document.querySelector("#loans-filter").addEventListener("change", () => cargarPrestamos().catch((error) => showToast(error.message, true)));
 
   const formularioPolitica = document.querySelector("#policy-form");
   formularioPolitica.elements.role.addEventListener("change", () => {
@@ -147,8 +155,8 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
         name: String(datos.get("name")).trim(), role: datos.get("role"), item_type_id: datos.get("item_type_id"),
         max_units: Number(datos.get("max_units")), max_duration: Number(datos.get("max_duration")),
         permitted: datos.get("permitted") === "on", duration_unit: "DIAS",
-        valid_from: desde ? new Date(desde).toISOString() : null,
-        valid_until: hasta ? new Date(hasta).toISOString() : null,
+        valid_from: desde ? fechaLima(desde).toISOString() : null,
+        valid_until: hasta ? fechaLima(hasta).toISOString() : null,
       };
     }, "Nueva versión publicada.", async () => {
       formularioPolitica.elements.role.dispatchEvent(new Event("change"));
@@ -157,8 +165,21 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
   });
 
   async function cargarPoliticas() {
-    politicas = await request("/policies");
     const tipos = getCatalogo().types;
+    const filtros = document.querySelector("#policy-filters");
+    const consulta = new URLSearchParams();
+    for (const [clave, valor] of new FormData(filtros)) {
+      if (valor) consulta.set(clave, clave === "current" ? "true" : valor);
+    }
+    politicas = await request(`/policies?${consulta}`);
+    fillSelect(filtros.elements.item_type_id, tipos, (tipo) => tipo.name, "Todos los tipos");
+    filtros.elements.item_type_id.disabled = false;
+    const formularioConsulta = document.querySelector("#policy-lookup");
+    fillSelect(formularioConsulta.elements.item_type_id, tipos, (tipo) => tipo.name, "Selecciona tipo");
+    if (isAdmin()) {
+      const personas = await request("/people?limit=500");
+      fillSelect(formularioConsulta.elements.person_id, personas, (persona) => persona.full_name, "Selecciona persona");
+    }
     fillSelect(formularioPolitica.elements.item_type_id, tipos, (tipo) => tipo.name, "Selecciona tipo de bien");
     const cuerpo = document.querySelector("#policies-table");
     cuerpo.replaceChildren();
@@ -192,6 +213,23 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     document.querySelector("#policies-empty").hidden = politicas.length > 0;
   }
 
+  document.querySelector("#policy-filters").addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    cargarPoliticas().catch((error) => showToast(error.message, true));
+  });
+  document.querySelector("#policy-lookup").addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const resultado = document.querySelector("#policy-result");
+    const datos = new FormData(evento.currentTarget);
+    const params = new URLSearchParams({ item_type_id: datos.get("item_type_id") });
+    if (isAdmin() && datos.get("person_id")) params.set("person_id", datos.get("person_id"));
+    if (datos.get("starts_at")) params.set("starts_at", fechaLima(datos.get("starts_at")).toISOString());
+    try {
+      const regla = await request(`/policies/applicable?${params}`);
+      resultado.textContent = `${regla.name} · versión ${regla.version} · ${regla.permitted ? "Permitido" : "Denegado"} · ${regla.max_units} bienes · ${regla.max_duration} días`;
+    } catch (error) { resultado.textContent = error.message; }
+  });
+
   const formularioPeriodo = document.querySelector("#academic-period-form");
   formularioPeriodo.addEventListener("submit", (evento) => {
     evento.preventDefault();
@@ -221,9 +259,15 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     const [estudiantes, periodos, informacion, matriculas] = await Promise.all([
       request("/academic/students"), request("/academic/terms"), request("/academic/records"), request("/academic/enrollments"),
     ]);
-    registros = informacion;
+    const filtro = document.querySelector("#academic-person-filter");
+    fillSelect(filtro, estudiantes, (persona) => `${persona.name} · ${persona.cui || persona.id}`, "Todos los estudiantes");
+    const elegido = filtro.value;
+    const informacionFiltrada = informacion.filter((registro) => !elegido || registro.persona_id === elegido);
+    const matriculasFiltradas = matriculas.filter((matricula) => !elegido || matricula.persona_id === elegido);
+    registros = informacionFiltrada;
     for (const formulario of [formularioRegistro, formularioMatricula]) {
       fillSelect(formulario.elements.persona_id, estudiantes, (persona) => `${persona.name} · ${persona.cui || persona.id}`, "Selecciona estudiante");
+      if (elegido) formulario.elements.persona_id.value = elegido;
     }
     fillSelect(formularioMatricula.elements.id_semestre, periodos.map((periodo) => ({ ...periodo, id: periodo.id_semestre })),
       (periodo) => periodo.nombre_semestre, "Selecciona período");
@@ -245,11 +289,13 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
         formularioRegistro.scrollIntoView({ behavior: "smooth" });
       }));
     }
-    matriculas.forEach((matricula) => fila(tablaMatriculas, [matricula.cui, matricula.estudiante, matricula.nombre_semestre, dateLabel(matricula.fecha_matricula)]));
+    matriculasFiltradas.forEach((matricula) => fila(tablaMatriculas, [matricula.cui, matricula.estudiante, matricula.nombre_semestre, dateLabel(matricula.fecha_matricula)]));
     document.querySelector("#academic-periods-empty").hidden = periodos.length > 0;
     document.querySelector("#academic-records-empty").hidden = registros.length > 0;
-    document.querySelector("#academic-matriculas-empty").hidden = matriculas.length > 0;
+    document.querySelector("#academic-matriculas-empty").hidden = matriculasFiltradas.length > 0;
   }
+
+  document.querySelector("#academic-person-filter").addEventListener("change", () => cargarAcademico().catch((error) => showToast(error.message, true)));
 
   for (const cerrar of document.querySelectorAll('[data-action="cerrar-modal"]')) {
     cerrar.addEventListener("click", () => { cerrar.closest(".modal").hidden = true; });

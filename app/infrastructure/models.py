@@ -39,6 +39,7 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.reglas import clasificar_reserva
 from app.infrastructure.database import Base
 
 # SQLite necesita INTEGER para autoincrementar durante las pruebas; PostgreSQL usa BIGINT.
@@ -391,6 +392,14 @@ class PhysicalUnit(Base):
     )
     item_card: Mapped[ItemCard] = relationship(back_populates="units")
 
+    @property
+    def item_name(self) -> str:
+        return self.item_card.bien.name
+
+    @property
+    def item_type_id(self) -> int:
+        return self.item_card.bien.category.item_type_id
+
 
 class LoanPolicy(Base):
     __tablename__ = "politicas_del_prestamo"
@@ -463,6 +472,10 @@ class Reservation(Base):
     def applicant_name(self) -> str:
         """Nombre de presentación; los vínculos siguen utilizando sus identificadores."""
         return self.applicant.person.full_name
+
+    @property
+    def operational_state(self) -> str:
+        return clasificar_reserva(self.state, self.starts_at, self.ends_at, datetime.now(UTC))
 
 
 class Loan(Base):

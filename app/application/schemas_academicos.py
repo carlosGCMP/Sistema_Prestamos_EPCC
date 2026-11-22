@@ -10,7 +10,7 @@ from app.application.schemas import Id, ORMModel
 
 
 class PeriodoCrear(BaseModel):
-    nombre_semestre: str = Field(min_length=2, max_length=50)
+    nombre_semestre: str = Field(min_length=2, max_length=30)
     fecha_inicio: date
     fecha_fin: date
 

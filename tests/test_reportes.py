@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.application import basic_use_cases, prestamos, reportes
+from app.application import prestamos, reportes, reservas
 from app.infrastructure.models import (
     Account,
     Administrador,
@@ -101,8 +101,9 @@ def test_entregar_un_nuevo_prestamo_se_refleja_en_reportes(
     admin = {"Authorization": flujo_basico["admin"]}
     estudiante = {"Authorization": flujo_basico["estudiante"]}
     antes = client.get("/reports/summary", headers=admin).json()
-    inicio = datetime.now(UTC) + timedelta(minutes=5)
+    inicio = datetime(2026, 11, 23, 14, tzinfo=UTC)  # Lunes, 09:00 en Lima.
     fin = inicio + timedelta(hours=2)
+    monkeypatch.setattr(reservas, "ahora", lambda: inicio - timedelta(minutes=5))
     reserva = client.post(
         "/reservations",
         headers=estudiante,
@@ -118,7 +119,7 @@ def test_entregar_un_nuevo_prestamo_se_refleja_en_reportes(
         f"/reservations/{reserva.json()['id']}/decision", headers=admin, json={"confirm": True}
     )
     assert decision.status_code == 200, decision.text
-    for modulo in (basic_use_cases, prestamos, reportes):
+    for modulo in (prestamos, reportes):
         monkeypatch.setattr(modulo, "ahora", lambda: inicio + timedelta(minutes=1))
     entrega = client.post(
         "/loans",

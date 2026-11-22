@@ -24,6 +24,7 @@ from sqlalchemy.pool import StaticPool
 import app.main as main
 from app import cargar_demo
 from app.application.basic_use_cases import create_person
+from app.application.comun import dentro_del_horario
 from app.application.datos_demo import CLAVE_ADMIN_DEMO, CLAVE_DEMO, USUARIOS_DEMO
 from app.application.schemas import PersonCreate
 from app.core.security import verify_password
@@ -84,8 +85,43 @@ def foto(motor: Engine) -> dict:
         }
 
 
+RELOJ_DEMO = datetime(2026, 11, 24, 15, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def reloj_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.application import datos_demo, prestamos, reservas
+
+    for modulo in (datos_demo, reservas, prestamos):
+        monkeypatch.setattr(modulo, "ahora", lambda: RELOJ_DEMO)
+
+
+@pytest.mark.parametrize("dia", [20, 21, 22])
+def test_carga_fuera_del_horario_reserva_el_siguiente_turno(
+    motor_demo: Engine, monkeypatch: pytest.MonkeyPatch, dia: int
+) -> None:
+    from app.application import datos_demo, reservas
+
+    instante = datetime(2026, 11, dia, 23, 30, tzinfo=UTC)
+    for modulo in (datos_demo, reservas):
+        monkeypatch.setattr(modulo, "ahora", lambda: instante)
+
+    assert cargar_demo.cargar_demo(motor_demo) is True
+    with Session(motor_demo) as sesion:
+        reservas_demo = sesion.scalars(select(Reservation)).all()
+        assert all(dentro_del_horario(r.starts_at) for r in reservas_demo)
+        assert all(dentro_del_horario(r.ends_at) for r in reservas_demo)
+        programada = sesion.scalar(
+            select(Reservation)
+            .join(PhysicalUnit, PhysicalUnit.id == Reservation.unit_id)
+            .where(PhysicalUnit.inventory_code == "DEMO-LAP-002")
+        )
+        assert programada is not None
+        assert programada.starts_at == datetime(2026, 11, 23, 14, tzinfo=UTC)
+
+
 def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engine) -> None:
-    antes = datetime.now(UTC)
+    antes = RELOJ_DEMO
     assert cargar_demo.cargar_demo(motor_demo) is True
     assert len(inspect(motor_demo).get_table_names()) == 45
     with Session(motor_demo) as sesion:
@@ -123,8 +159,7 @@ def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engin
             LoanState.RETURNED,
         }
         for reserva in sesion.scalars(select(Reservation)):
-            assert reserva.ends_at > antes
-            assert reserva.starts_at.tzinfo is not None
+            assert reserva.starts_at.tzinfo is not None and reserva.ends_at.tzinfo is not None
             assert reserva.ends_at - reserva.starts_at <= timedelta(days=7)
         lista = sesion.scalar(
             select(Reservation)
@@ -134,7 +169,7 @@ def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engin
             )
         )
         assert lista is not None and lista.state == ReservationState.CONFIRMED
-        assert lista.starts_at <= datetime.now(UTC) < lista.ends_at
+        assert lista.starts_at <= antes < lista.ends_at
 
 
 @pytest.mark.parametrize("inicializada", [False, True])

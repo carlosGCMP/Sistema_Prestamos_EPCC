@@ -19,6 +19,7 @@ CATALOGOS_INICIALES = {
     "estado_de_la_incidencia",
     "estado_de_la_sancion",
     "tipo_de_evento",
+    "tipo_de_sancion",
 }
 
 

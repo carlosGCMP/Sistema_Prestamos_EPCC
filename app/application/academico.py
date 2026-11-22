@@ -40,6 +40,15 @@ def guardar_registro(
 ) -> AcademicRecord:
     persona = obtener_estudiante(sesion, datos.persona_id, bloquear=True)
     assert persona.applicant is not None
+    if (
+        sesion.scalar(
+            select(SemestreAcademico.id_semestre).where(
+                SemestreAcademico.nombre_semestre == datos.periodo
+            )
+        )
+        is None
+    ):
+        raise UseCaseError(422, "Selecciona un período académico registrado")
     registro = sesion.scalar(select(AcademicRecord).where(AcademicRecord.person_id == persona.id))
     if registro is None:
         registro = AcademicRecord(person_id=persona.id, applicant_id=persona.applicant.id)

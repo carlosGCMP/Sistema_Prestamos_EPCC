@@ -9,8 +9,8 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.application.basic_use_cases import create_person
 from app.application.schemas import PersonCreate
+from app.application.usuarios import create_person
 from app.infrastructure.database import abrir_sesion, inicializar_base_datos
 from app.infrastructure.models import Administrador, Role
 

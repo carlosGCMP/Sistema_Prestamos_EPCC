@@ -1,8 +1,9 @@
 from collections.abc import Generator
+from os import getenv
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -17,20 +18,32 @@ from app.infrastructure.models import ItemType
 
 @pytest.fixture
 def session_factory() -> Generator[sessionmaker[Session]]:
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    pg_url = getenv("EPCC_TEST_POSTGRES_URL")
+    if pg_url:
+        url = make_url(pg_url)
+        if url.drivername != "postgresql+psycopg" or not (url.database or "").startswith(
+            "epcc_test_"
+        ):
+            pytest.fail("Usa una base PostgreSQL temporal con prefijo epcc_test_")
+        engine = create_engine(url)
+        if inspect(engine).get_table_names():
+            engine.dispose()
+            pytest.fail("La base PostgreSQL de pruebas debe comenzar vacía")
+    else:
+        engine = create_engine(
+            "sqlite+pysqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
 
-    @event.listens_for(engine, "connect")
-    def activar_claves_foraneas(conexion, _registro):  # type: ignore[no-untyped-def]
-        conexion.execute("PRAGMA foreign_keys=ON")
+        @event.listens_for(engine, "connect")
+        def activar_claves_foraneas(conexion, _registro):  # type: ignore[no-untyped-def]
+            conexion.execute("PRAGMA foreign_keys=ON")
 
     database.inicializar_base_datos(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
     with factory.begin() as sesion:
-        sesion.add(ItemType(id=1, name="Tipo de prueba"))
+        sesion.add(ItemType(name="Tipo de prueba"))
     try:
         yield factory
     finally:
@@ -43,7 +56,7 @@ def client(
     session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> Generator[TestClient]:
     engine = session_factory.kw["bind"]
-    # Se usa la inicialización y la transacción reales, pero sobre SQLite aislado.
+    # Reutiliza la inicialización y la transacción reales en la base de prueba.
     monkeypatch.setattr(database, "crear_sesion", session_factory)
     monkeypatch.setattr(
         main, "inicializar_base_datos", lambda: database.inicializar_base_datos(engine)
@@ -143,3 +156,12 @@ def flujo_basico(client: TestClient, session_factory: sessionmaker[Session]) -> 
         "persona": estudiante["id"],
         "solicitante": solicitante,
     }
+
+
+@pytest.fixture
+def sin_horario_laboral(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Aísla las reglas previas que usan fechas relativas al reloj de ejecución."""
+    from app.application import politicas, prestamos
+
+    monkeypatch.setattr(politicas, "validar_horario_laboral", lambda *_: None)
+    monkeypatch.setattr(prestamos, "validar_horario_laboral", lambda *_: None)

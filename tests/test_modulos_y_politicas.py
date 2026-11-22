@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.application import basic_use_cases, politicas, prestamos
+from app.application import politicas, prestamos, reservas
 from app.infrastructure.database import inicializar_base_datos
 from app.infrastructure.modelos_sql import (
     DevolucionDelPrestamo,
@@ -18,6 +18,8 @@ from app.infrastructure.modelos_sql import (
     VersionDeLaPolitica,
 )
 from app.infrastructure.models import AcademicRecord, Category, ItemType, LoanPolicy
+
+pytestmark = pytest.mark.usefixtures("sin_horario_laboral")
 
 
 def encabezado(flujo: dict[str, str], rol: str = "admin") -> dict[str, str]:
@@ -89,7 +91,7 @@ def confirmar(client: TestClient, flujo: dict[str, str], identificador: str):
 
 
 def mover_reloj(monkeypatch: pytest.MonkeyPatch, fecha: datetime) -> None:
-    for modulo in (basic_use_cases, politicas, prestamos):
+    for modulo in (reservas, politicas, prestamos):
         monkeypatch.setattr(modulo, "ahora", lambda: fecha)
 
 

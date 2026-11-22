@@ -6,6 +6,7 @@ Solo los administradores pueden consultar esta pantalla:
 
 - Seis tarjetas: personas, tipos de bien, categorías, unidades, reservas y préstamos.
 - Tres paneles: estados de inventario, reservas y préstamos.
+- Seguimiento de reservas y préstamos por persona, objeto e intervalo de fechas.
 - La fecha y hora de la última consulta correcta.
 - Un botón para volver a consultar los datos.
 
@@ -20,8 +21,8 @@ se indica en pantalla y permite intentar de nuevo; no se presenta como un total 
 | `frontend/index.html` | Define los títulos, tarjetas y contenedores de los estados. |
 | `frontend/reportes.css` | Da color, espaciado y columnas; adapta la pantalla al celular. |
 | `frontend/reportes.js` | Consulta la API y coloca los números y los estados en la pantalla. |
-| `app/api/reportes.py` | Expone una sola ruta y comprueba el permiso administrativo. |
-| `app/application/reportes.py` | Cuenta los registros y los agrupa por estado. |
+| `app/api/reportes.py` | Expone el resumen y el seguimiento con permiso administrativo. |
+| `app/application/reportes.py` | Cuenta por estado, calcula fases y filtra el historial. |
 | `tests/test_reportes.py` | Comprueba permisos, totales, vencimientos y eliminación del CSV. |
 
 El CSS se carga después de `styles.css` y utiliza clases que comienzan por
@@ -46,8 +47,12 @@ En el servidor hay tres funciones pequeñas:
 3. `resumen`: reúne esos resultados y clasifica los préstamos abiertos como
    activos o vencidos según su fecha de vencimiento.
 
-El vencimiento solo se calcula para mostrarlo. **Consultar Reportes no cambia el
-estado guardado de un préstamo ni libera su unidad.**
+El vencimiento y la fase operativa de la reserva se calculan al consultar.
+Los estados guardados y la ocupación de la unidad se mantienen.
+
+`GET /reports/tracking` devuelve los registros y totales del seguimiento. Los
+filtros de persona y unidad se pueden combinar con un intervalo de fechas. La lista
+está paginada. Los accesos desde Usuarios e Inventario preseleccionan el registro.
 
 En JavaScript, `cargar` consulta y actualiza la pantalla, `mostrarEstados` crea
 las filas de cada lista y `limpiar` retira los datos al cerrar sesión.
@@ -70,7 +75,7 @@ ejemplo, rutas HTTP y lógica de importación. El módulo es ahora de **solo lec
 Los tipos y categorías que ya se hubieran importado se conservan. El catálogo
 todavía se puede registrar mediante los formularios normales de Inventario.
 
-No hay exportación PDF/Excel, filtros por fechas ni actualización automática.
+El resumen abarca toda la base. El intervalo de fechas aplica al seguimiento.
 Los datos se consultan al abrir la sección o pulsar el botón.
 Al recargar la página se conserva el módulo abierto y se vuelven a consultar
 sus datos. La selección se guarda en `sessionStorage` y se borra al cerrar sesión;
@@ -102,4 +107,4 @@ explicar que no dispone de esta función y que el permiso también se verifica e
 **No hay actualización automática en segundo plano.** Si la pantalla conserva los
 datos de una consulta anterior, hace falta pulsar el botón o volver a abrir Reportes.
 La reserva `DEMO-LAP-002` de una demo recién cargada sirve para practicar la entrega
-durante ocho horas. Si ese horario ya terminó, hay que preparar otra reserva válida.
+dentro del turno aprobado. La pantalla de Reservas muestra sus horas de inicio y fin.

@@ -1,0 +1,416 @@
+"""Aceptación de cambios por módulo con reloj fijo y datos ficticios."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from os import getenv
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.application import catalogo, prestamos, reportes, reservas
+
+LUNES = datetime(2026, 11, 23, 14, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def reloj(monkeypatch: pytest.MonkeyPatch) -> None:
+    for modulo in (reservas, prestamos, catalogo, reportes):
+        monkeypatch.setattr(modulo, "ahora", lambda: LUNES - timedelta(days=1))
+
+
+def auth(flujo: dict[str, str], cuenta: str = "admin") -> dict[str, str]:
+    return {"Authorization": flujo[cuenta]}
+
+
+def datos_reserva(flujo: dict[str, str], unidad: str | None = None) -> dict[str, str]:
+    return {
+        "unit_id": unidad or flujo["unidad"],
+        "starts_at": LUNES.isoformat(),
+        "ends_at": (LUNES + timedelta(hours=3)).isoformat(),
+        "intended_use": "Clase de prueba",
+    }
+
+
+def registrar_otra_unidad(client: TestClient, flujo: dict[str, str]) -> str:
+    respuesta = client.post(
+        "/inventory/register",
+        headers=auth(flujo),
+        json={
+            "item": {"category_id": flujo["categoria"], "name": "Proyector de prueba"},
+            "unit": {
+                "inventory_code": "EPCC-PR-02",
+                "serial_number": "Sin serie",
+                "location": "Laboratorio",
+                "custody": "EPCC",
+                "condition": "Bueno",
+            },
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    return respuesta.json()["id"]
+
+
+def confirmar_reserva(client: TestClient, flujo: dict[str, str]) -> dict:
+    creada = client.post(
+        "/reservations", headers=auth(flujo, "estudiante"), json=datos_reserva(flujo)
+    )
+    assert creada.status_code == 201, creada.text
+    r = creada.json()
+    aprobada = client.post(
+        f"/reservations/{r['id']}/decision", headers=auth(flujo), json={"confirm": True}
+    )
+    assert aprobada.status_code == 200, aprobada.text
+    return r
+
+
+def entregar(client: TestClient, flujo: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> str:
+    r = confirmar_reserva(client, flujo)
+    monkeypatch.setattr(prestamos, "ahora", lambda: LUNES + timedelta(minutes=1))
+    prestamo = client.post(
+        "/loans",
+        headers=auth(flujo),
+        json={
+            "origin_reservation_id": r["id"],
+            "due_at": r["ends_at"],
+            "use_mode": "RETIRO",
+            "delivered_condition": "Bueno",
+        },
+    )
+    assert prestamo.status_code == 201, prestamo.text
+    return prestamo.json()["id"]
+
+
+def test_usuarios_busqueda_edicion_rol_y_proteccion(
+    client: TestClient, flujo_basico: dict[str, str]
+) -> None:
+    flujo = flujo_basico
+    admin = auth(flujo)
+    estudiante = flujo["persona"]
+    filas = client.get("/people?search=20260001&role=ESTUDIANTE", headers=admin).json()
+    assert [p["id"] for p in filas] == [estudiante]
+    id_admin = client.get("/me", headers=admin).json()["id"]
+    assert client.post(f"/people/{id_admin}/deactivate", headers=admin).status_code == 409
+
+    editada = client.patch(
+        f"/people/{estudiante}",
+        headers=admin,
+        json={
+            "first_names": "Luis",
+            "last_names": "Editado",
+            "institutional_email": "otro@example.test",
+        },
+    )
+    assert editada.status_code == 200, editada.text
+    creada = client.post(
+        "/reservations", headers=auth(flujo, "estudiante"), json=datos_reserva(flujo)
+    )
+    assert creada.status_code == 201, creada.text
+    confirmada = client.post(
+        f"/reservations/{creada.json()['id']}/decision", headers=admin, json={"confirm": True}
+    )
+    assert confirmada.status_code == 200, confirmada.text
+    cambio = client.patch(
+        f"/people/{estudiante}/role",
+        headers=admin,
+        json={"role": "PERSONAL_ADMINISTRATIVO", "reason": "Cambio de actividad"},
+    )
+    assert cambio.status_code == 200, cambio.text
+    assert cambio.json()["applicant_id"] == flujo["solicitante"]
+    assert client.get("/me", headers=auth(flujo, "estudiante")).status_code == 401
+    assert client.get("/reservations", headers=admin).json()[0]["state"] == "CANCELADA"
+
+
+def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
+    client: TestClient, flujo_basico: dict[str, str]
+) -> None:
+    flujo = flujo_basico
+    admin = auth(flujo)
+    alumno = auth(flujo, "estudiante")
+    unidad = registrar_otra_unidad(client, flujo)
+    filtros = {
+        "starts_at": LUNES.isoformat(),
+        "ends_at": (LUNES + timedelta(hours=1)).isoformat(),
+        "search": "Proyector",
+    }
+    respuesta = client.get("/inventory/availability", headers=alumno, params=filtros)
+    assert respuesta.status_code == 200, respuesta.text
+    assert [u["id"] for u in respuesta.json()] == [unidad]
+    publico = client.get("/inventory/units?search=Proyector", headers=alumno).json()[0]
+    interno = client.get("/inventory/units?search=Proyector", headers=admin).json()[0]
+    assert "serial_number" not in publico and "custody" not in publico
+    assert interno["serial_number"] == "Sin serie"
+    estado = f"/inventory/units/{unidad}/state"
+    assert (
+        client.patch(
+            estado, headers=alumno, json={"state": "BAJA", "reason": "Revisión"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.patch(
+            estado, headers=admin, json={"state": "MANTENIMIENTO", "reason": "Revisión"}
+        ).status_code
+        == 200
+    )
+    assert client.get("/inventory/availability", headers=alumno, params=filtros).json() == []
+    assert (
+        client.patch(
+            estado, headers=admin, json={"state": "DISPONIBLE", "reason": "Reparación concluida"}
+        ).status_code
+        == 200
+    )
+    cantidad = len(client.get("/inventory/items", headers=admin).json())
+    duplicada = client.post(
+        "/inventory/register",
+        headers=admin,
+        json={
+            "item": {"category_id": flujo["categoria"], "name": "Ficha que se debe revertir"},
+            "unit": {
+                "inventory_code": "EPCC-PR-02",
+                "serial_number": "S2",
+                "location": "Laboratorio",
+                "custody": "EPCC",
+                "condition": "Bueno",
+            },
+        },
+    )
+    assert duplicada.status_code == 409
+    assert len(client.get("/inventory/items", headers=admin).json()) == cantidad
+
+
+def test_politica_aplicable_y_resumen_academico_validan_identidad(
+    client: TestClient, flujo_basico: dict[str, str]
+) -> None:
+    flujo = flujo_basico
+    admin = auth(flujo)
+    alumno = auth(flujo, "estudiante")
+    params = {"item_type_id": flujo["tipo"], "person_id": flujo["persona"]}
+    consulta = client.get("/policies/applicable", headers=admin, params=params)
+    assert consulta.status_code == 200, consulta.text
+    assert consulta.json()["max_duration"] == 3
+    id_admin = client.get("/me", headers=admin).json()["id"]
+    assert (
+        client.get(
+            "/policies/applicable", headers=alumno, params={**params, "person_id": id_admin}
+        ).status_code
+        == 403
+    )
+    registro = {"persona_id": flujo["persona"], "situacion": "MATRICULADO", "periodo": "2026-II"}
+    assert client.post("/academic/records", headers=admin, json=registro).status_code == 422
+    termino = client.post(
+        "/academic/terms",
+        headers=admin,
+        json={
+            "nombre_semestre": "2026-II",
+            "fecha_inicio": "2026-08-01",
+            "fecha_fin": "2026-12-31",
+        },
+    )
+    assert termino.status_code == 201
+    assert client.post("/academic/records", headers=admin, json=registro).status_code == 200
+    assert (
+        client.post(
+            "/academic/enrollments",
+            headers=admin,
+            json={
+                "persona_id": flujo["persona"],
+                "id_semestre": termino.json()["id_semestre"],
+            },
+        ).status_code
+        == 201
+    )
+
+
+def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flujo = flujo_basico
+    admin = auth(flujo)
+    alumno = auth(flujo, "estudiante")
+    unidad = registrar_otra_unidad(client, flujo)
+    prestamo = entregar(client, flujo, monkeypatch)
+    datos = {
+        "prestamo_id": prestamo,
+        "tipo": "BLOQUEO_RESERVAS",
+        "motivo": "Prueba de incumplimiento",
+    }
+    assert client.post("/sanctions", headers=alumno, json=datos).status_code == 403
+    sancion = client.post("/sanctions", headers=admin, json=datos)
+    assert sancion.status_code == 201, sancion.text
+    assert client.post("/sanctions", headers=admin, json=datos).status_code == 409
+    ident = sancion.json()["id"]
+    lista = client.get("/sanctions", headers=alumno)
+    assert lista.status_code == 200, lista.text
+    assert lista.json()[0]["estado"] == "ACTIVA"
+    nueva = datos_reserva(flujo, unidad)
+    assert client.post("/reservations", headers=alumno, json=nueva).status_code == 403
+    assert (
+        client.post(
+            f"/sanctions/{ident}/appeal",
+            headers=alumno,
+            json={
+                "motivo": "Solicito revisión de la evidencia",
+            },
+        ).status_code
+        == 204
+    )
+    assert client.get("/sanctions", headers=alumno).json()[0]["estado"] == "APELADA"
+    assert client.post("/reservations", headers=alumno, json=nueva).status_code == 201
+    assert (
+        client.post(
+            f"/sanctions/{ident}/decision",
+            headers=admin,
+            json={
+                "accion": "ratificar",
+                "motivo": "Revisión concluida",
+            },
+        ).status_code
+        == 204
+    )
+    assert client.post("/reservations", headers=alumno, json=nueva).status_code == 403
+    devolucion = f"/loans/{prestamo}/return"
+    assert client.post(devolucion, headers=admin, json={"condition": "a" * 101}).status_code == 422
+    assert client.post(devolucion, headers=admin, json={"condition": "a" * 100}).status_code == 200
+    assert client.post(devolucion, headers=admin, json={"condition": "Bueno"}).status_code == 409
+    assert (
+        client.post(
+            f"/sanctions/{ident}/decision",
+            headers=admin,
+            json={
+                "accion": "cumplir",
+                "motivo": "Cumplimiento acreditado",
+            },
+        ).status_code
+        == 204
+    )
+    fila = client.get("/sanctions", headers=alumno).json()[0]
+    assert fila["estado"] == "CUMPLIDA"
+    assert fila["cumplimiento"] == "Cumplimiento acreditado"
+    assert (
+        client.get(
+            "/reports/tracking", headers=alumno, params={"unit_id": flujo["unidad"]}
+        ).status_code
+        == 403
+    )
+    informe = client.get(
+        "/reports/tracking",
+        headers=admin,
+        params={
+            "person_id": flujo["persona"],
+            "unit_id": flujo["unidad"],
+            "limit": 1,
+        },
+    )
+    assert informe.status_code == 200, informe.text
+    assert informe.json()["total_prestamos"] == 1
+    assert informe.json()["prestamos"][0]["estado"] == "DEVUELTO"
+    assert informe.json()["reservas"][0]["estado"] == "ATENDIDA"
+
+
+def test_advertencia_no_bloquea_y_solo_el_titular_puede_apelar(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flujo = flujo_basico
+    alumno = auth(flujo, "estudiante")
+    admin = auth(flujo)
+    unidad = registrar_otra_unidad(client, flujo)
+    prestamo = entregar(client, flujo, monkeypatch)
+    advertencia = client.post(
+        "/sanctions",
+        headers=admin,
+        json={
+            "prestamo_id": prestamo,
+            "tipo": "ADVERTENCIA",
+            "motivo": "Recordatorio de condiciones",
+        },
+    )
+    assert advertencia.status_code == 201, advertencia.text
+    assert (
+        client.post("/reservations", headers=alumno, json=datos_reserva(flujo, unidad)).status_code
+        == 201
+    )
+    enlace = f"/sanctions/{advertencia.json()['id']}/appeal"
+    assert client.post(enlace, headers=admin, json={"motivo": "Revisión"}).status_code == 404
+    assert client.post(enlace, headers=alumno, json={"motivo": "Revisión"}).status_code == 204
+    assert client.post(enlace, headers=alumno, json={"motivo": "Repetida"}).status_code == 409
+    assert client.get("/sanctions", headers=alumno).json()[0]["estado"] == "APELADA"
+
+
+def test_reportes_distingue_reserva_sin_entrega(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flujo = flujo_basico
+    admin = auth(flujo)
+    r = client.post("/reservations", headers=auth(flujo, "estudiante"), json=datos_reserva(flujo))
+    assert r.status_code == 201, r.text
+    assert (
+        client.post(
+            f"/reservations/{r.json()['id']}/decision", headers=admin, json={"confirm": True}
+        ).status_code
+        == 200
+    )
+    monkeypatch.setattr(reportes, "ahora", lambda: LUNES + timedelta(hours=3))
+    resumen = client.get("/reports/summary", headers=admin).json()
+    assert resumen["reservas_por_fase"] == {"SIN_ENTREGA": 1}
+    assert resumen["reservas_por_estado"] == {"CONFIRMADA": 1}
+
+
+@pytest.mark.skipif(not getenv("EPCC_TEST_POSTGRES_URL"), reason="Requiere PostgreSQL")
+def test_confirmaciones_concurrentes(client: TestClient, flujo_basico: dict[str, str]) -> None:
+    alumno = auth(flujo_basico, "estudiante")
+    admin = auth(flujo_basico)
+    ids = []
+    for _ in range(2):
+        r = client.post("/reservations", headers=alumno, json=datos_reserva(flujo_basico))
+        assert r.status_code == 201, r.text
+        ids.append(r.json()["id"])
+
+    def confirmar(ident: str) -> int:
+        return client.post(
+            f"/reservations/{ident}/decision", headers=admin, json={"confirm": True}
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as ejecutor:
+        assert sorted(ejecutor.map(confirmar, ids)) == [200, 409]
+    assert sorted(r["state"] for r in client.get("/reservations", headers=admin).json()) == [
+        "CONFIRMADA",
+        "PENDIENTE",
+    ]
+
+
+@pytest.mark.skipif(not getenv("EPCC_TEST_POSTGRES_URL"), reason="Requiere PostgreSQL")
+def test_entrega_y_devolucion_concurrentes(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reserva = confirmar_reserva(client, flujo_basico)
+    admin = auth(flujo_basico)
+    monkeypatch.setattr(prestamos, "ahora", lambda: LUNES + timedelta(minutes=1))
+    entrega = {
+        "origin_reservation_id": reserva["id"],
+        "due_at": reserva["ends_at"],
+        "use_mode": "RETIRO",
+        "delivered_condition": "Bueno",
+    }
+
+    with ThreadPoolExecutor(max_workers=2) as ejecutor:
+        entregas = [
+            ejecutor.submit(client.post, "/loans", headers=admin, json=entrega) for _ in range(2)
+        ]
+        assert sorted(tarea.result().status_code for tarea in entregas) == [201, 409]
+
+    prestamos_creados = client.get("/loans", headers=admin).json()
+    assert len(prestamos_creados) == 1
+    assert client.get("/reservations", headers=admin).json()[0]["state"] == "ATENDIDA"
+    assert client.get("/inventory/units", headers=admin).json()[0]["state"] == "PRESTADA"
+
+    monkeypatch.setattr(prestamos, "ahora", lambda: LUNES + timedelta(minutes=2))
+    devolucion = f"/loans/{prestamos_creados[0]['id']}/return"
+    with ThreadPoolExecutor(max_workers=2) as ejecutor:
+        devoluciones = [
+            ejecutor.submit(client.post, devolucion, headers=admin, json={"condition": "Bueno"})
+            for _ in range(2)
+        ]
+        assert sorted(tarea.result().status_code for tarea in devoluciones) == [200, 409]
+
+    assert client.get("/loans", headers=admin).json()[0]["state"] == "DEVUELTO"
+    assert client.get("/inventory/units", headers=admin).json()[0]["state"] == "DISPONIBLE"

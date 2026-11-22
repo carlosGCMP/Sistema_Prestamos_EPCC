@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.application import academico, prestamos
 from app.application import basic_use_cases as basicos
-from app.application.comun import audit
+from app.application.comun import APERTURA, CIERRE, ZONA_LIMA, ahora, audit
 from app.application.politicas import validar_reserva
 from app.application.schemas import ItemCreate, LoanCreate, PersonCreate, ReturnCreate, UnitCreate
 from app.application.schemas_academicos import MatriculaCrear, PeriodoCrear, RegistroAcademicoCrear
@@ -104,15 +104,14 @@ def _reserva_en_curso(
     persona: Person,
     unidad: PhysicalUnit,
     admin: Person,
-    instante: datetime,
+    inicio: datetime,
+    fin: datetime,
 ) -> Reservation:
     """Fotografía de una aprobación ficticia previa, útil para entregar hoy.
 
     Solo el cargador crea esta reserva ya iniciada. La API conserva su prohibición
     de solicitar o confirmar en el pasado; no se altera el reloj del aplicativo.
     """
-    inicio = instante - timedelta(minutes=5)
-    fin = instante + timedelta(hours=8)
     politica = validar_reserva(sesion, persona, unidad, inicio, fin)
     assert persona.applicant is not None
     reserva = Reservation(
@@ -146,18 +145,38 @@ def _reserva_en_curso(
     return reserva
 
 
+def _dia_laboral(dia: date, paso: int) -> date:
+    while dia.weekday() >= 5:
+        dia += timedelta(days=paso)
+    return dia
+
+
 def crear_datos(sesion: Session) -> None:
     """El llamador garantiza una base vacía y confirma todo en una sola transacción."""
-    instante = datetime.now(UTC)
-    admin, estudiante1, estudiante2, docente = _crear_personas(sesion, instante.date())
+    instante = ahora().astimezone(ZONA_LIMA)
+    hoy = instante.date()
+    apertura = datetime.combine(hoy, APERTURA, ZONA_LIMA)
+    cierre = datetime.combine(hoy, CIERRE, ZONA_LIMA)
+    dia_anterior = _dia_laboral(hoy - timedelta(days=1), -1)
+    dia_siguiente = _dia_laboral(hoy + timedelta(days=1), 1)
+    historico = datetime.combine(dia_anterior, APERTURA, ZONA_LIMA).astimezone(UTC)
+    siguiente = datetime.combine(dia_siguiente, APERTURA, ZONA_LIMA).astimezone(UTC)
+    admin, estudiante1, estudiante2, docente = _crear_personas(sesion, dia_anterior)
     unidades = _crear_inventario(sesion, admin)
 
-    # Uno activo y otro devuelto, ambos mediante los servicios reales de préstamo.
+    # El tope de 72 horas puede caer en fin de semana. Usar el último día hábil.
+    tope = _dia_laboral((historico + timedelta(days=3)).astimezone(ZONA_LIMA).date(), -1)
+    vencimiento = min(
+        siguiente + timedelta(hours=2),
+        datetime.combine(tope, APERTURA, ZONA_LIMA).astimezone(UTC),
+    )
+    # Uno abierto y otro devuelto, mediante los servicios reales de préstamo.
     for persona, unidad, devolver in [
         (estudiante1, unidades[0], False),
         (estudiante2, unidades[4], True),
     ]:
-        reserva = _reserva_en_curso(sesion, persona, unidad, admin, instante)
+        fin = historico + timedelta(hours=2) if devolver else vencimiento
+        reserva = _reserva_en_curso(sesion, persona, unidad, admin, historico, fin)
         prestamo = prestamos.entregar(
             sesion,
             LoanCreate(
@@ -169,6 +188,7 @@ def crear_datos(sesion: Session) -> None:
                 notes="Entrega ficticia de demostración",
             ),
             admin,
+            instante=historico,
         )
         if devolver:
             prestamos.devolver(
@@ -179,25 +199,32 @@ def crear_datos(sesion: Session) -> None:
                     accessories=unidad.accessories,
                 ),
                 admin,
+                instante=historico + timedelta(hours=1),
             )
 
-    # Lista para entregar desde la interfaz durante las ocho horas siguientes.
-    _reserva_en_curso(sesion, estudiante1, unidades[1], admin, instante)
+    # Si la oficina está cerrada, la entrega queda programada para el siguiente turno.
+    if hoy.weekday() < 5 and instante < cierre:
+        inicio = apertura.astimezone(UTC)
+        fin = cierre.astimezone(UTC)
+    else:
+        inicio = siguiente
+        fin = siguiente + timedelta(hours=3)
+    _reserva_en_curso(sesion, estudiante1, unidades[1], admin, inicio, fin)
     basicos.create_reservation(
         sesion,
         estudiante2,
         unidades[2].id,
-        instante + timedelta(hours=2),
-        instante + timedelta(hours=4),
+        siguiente + timedelta(hours=2),
+        siguiente + timedelta(hours=4),
         "Demostración: solicitud pendiente de aprobación",
     )
     futura = basicos.create_reservation(
         sesion,
         docente,
         unidades[3].id,
-        instante + timedelta(days=1),
-        instante + timedelta(days=6),
-        "Demostración: reserva docente de cinco días",
+        siguiente,
+        siguiente + timedelta(days=7),
+        "Demostración: reserva docente de siete días",
     )
     basicos.decide_reservation(sesion, futura.id, admin, True, None)
 

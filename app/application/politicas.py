@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.application.comun import UseCaseError, ahora, audit, instante_utc
+from app.application.comun import UseCaseError, ahora, audit, instante_utc, validar_horario_laboral
 from app.application.schemas import PolicyCreate, PolicyOut
 from app.core.reglas import DIAS_POR_ROL, MAXIMO_BIENES
 from app.infrastructure.modelos_sql import ReglasDelPrestamo, VersionDeLaPolitica
@@ -293,6 +293,8 @@ def validar_reserva(
     politica: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     validar_acceso(persona)
+    validar_horario_laboral(inicio, "Inicio")
+    validar_horario_laboral(fin, "Fin")
     tipo_id = validar_disponibilidad(unidad)
     aplicada = (
         politica
@@ -301,12 +303,13 @@ def validar_reserva(
     )
     if not aplicada["permitted"]:
         raise UseCaseError(403, "La política no permite reservar este tipo de bien para tu rol")
+    rol_politica = aplicada.get("role", persona.role.value)
     dias = int(aplicada["max_duration"])
     maximo = int(aplicada["max_units"])
     if (
         aplicada["duration_unit"] != TimeUnit.DAYS.value
         or dias < 1
-        or dias > DIAS_POR_ROL[persona.role.value]
+        or dias > DIAS_POR_ROL.get(rol_politica, 0)
         or not 1 <= maximo <= MAXIMO_BIENES
     ):
         raise UseCaseError(

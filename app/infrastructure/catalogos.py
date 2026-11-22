@@ -14,6 +14,7 @@ def cargar_catalogos(conexion: Connection) -> None:
         ("estado_de_la_garantia", "nombre_estado", ["RECIBIDA", "DEVUELTA", "EJECUTADA"]),
         ("estado_de_la_incidencia", "nombre_estado", ["ABIERTA", "EN_REVISION", "RESUELTA"]),
         ("estado_de_la_sancion", "nombre_estado", ["ACTIVA", "APELADA", "CUMPLIDA", "ANULADA"]),
+        ("tipo_de_sancion", "nombre_tipo_sancion", ["ADVERTENCIA", "BLOQUEO_RESERVAS"]),
         ("tipo_de_evento", "nombre_tipo_evento", ["OPERACION"]),
     ]
     for nombre_tabla, nombre, valores in catalogos:

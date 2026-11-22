@@ -1,5 +1,7 @@
+import { fechaLima } from "./consolidacion.js";
+
 // Reportes solo consulta datos: no crea ni modifica registros.
-export function crearReportes({ request, isAdmin }) {
+export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabel }) {
   const vista = document.querySelector("#reports-view");
   const boton = document.querySelector("#reports-refresh");
   const fecha = document.querySelector("#reports-date");
@@ -7,7 +9,7 @@ export function crearReportes({ request, isAdmin }) {
   const totales = vista.querySelectorAll("[data-report-total]");
   const grupos = {
     inventario_por_estado: document.querySelector("#reports-inventory"),
-    reservas_por_estado: document.querySelector("#reports-reservations"),
+    reservas_por_fase: document.querySelector("#reports-reservations"),
     prestamos_por_estado: document.querySelector("#reports-loans"),
   };
   const nombres = {
@@ -15,6 +17,8 @@ export function crearReportes({ request, isAdmin }) {
     BAJA: "De baja", PENDIENTE: "Pendiente", CONFIRMADA: "Confirmada",
     RECHAZADA: "Rechazada", CANCELADA: "Cancelada", ATENDIDA: "Atendida",
     VENCIDA: "Vencida", ACTIVO: "Activo", VENCIDO: "Vencido",
+    POR_INICIAR: "Por iniciar", EN_CURSO: "En curso", SIN_ENTREGA: "Terminada sin entrega",
+    SIN_REVISION: "Inicio pasado sin revisar",
     DEVUELTO: "Devuelto", CERRADO_POR_PERDIDA: "Cerrado por pérdida",
   };
 
@@ -54,7 +58,7 @@ export function crearReportes({ request, isAdmin }) {
       for (const [clave, lista] of Object.entries(grupos)) {
         mostrarEstados(lista, datos[clave]);
       }
-      fecha.textContent = `Actualizado: ${new Date(datos.generado_en).toLocaleString("es-PE")}`;
+      fecha.textContent = `Actualizado: ${new Date(datos.generado_en).toLocaleString("es-PE", { timeZone: "America/Lima" })}`;
     } catch (problema) {
       error.textContent = `No se pudo actualizar el resumen. ${problema.message}`;
       error.hidden = false;
@@ -65,14 +69,106 @@ export function crearReportes({ request, isAdmin }) {
     }
   }
 
+  const filtro = document.querySelector("#tracking-form");
+  const tabla = document.querySelector("#tracking-table");
+  const seguimientoEstado = document.querySelector("#tracking-status");
+  const anterior = document.querySelector("#tracking-prev");
+  const siguiente = document.querySelector("#tracking-next");
+  let pagina = 1;
+  let consulta = null;
+
+  async function cargarFiltros() {
+    const [personas, unidades] = await Promise.all([request("/people?limit=500"), request("/inventory/units?limit=500")]);
+    fillSelect(filtro.elements.person_id, personas, (p) => p.full_name, "Cualquier usuario");
+    fillSelect(filtro.elements.unit_id, unidades, (u) => u.inventory_code, "Cualquier ejemplar");
+  }
+
+  async function seguimiento() {
+    if (!consulta || !isAdmin()) return;
+    const solicitada = consulta;
+    anterior.disabled = true;
+    siguiente.disabled = true;
+    seguimientoEstado.textContent = "Consultando…";
+    try {
+      const params = new URLSearchParams(consulta);
+      params.set("page", pagina);
+      const datos = await request(`/reports/tracking?${params}`);
+      if (!isAdmin() || solicitada !== consulta) return;
+      tabla.replaceChildren();
+      for (const [operacion, filas] of [["Reserva", datos.reservas], ["Préstamo", datos.prestamos]]) {
+        for (const registro of filas) {
+          const fila = document.createElement("tr");
+          for (const valor of [operacion, registro.persona, registro.objeto, dateLabel(registro.desde), nombres[registro.estado] || registro.estado]) {
+            makeCell(fila, valor);
+          }
+          tabla.append(fila);
+        }
+      }
+      seguimientoEstado.textContent = `${datos.total_reservas} reservas · ${datos.total_prestamos} préstamos · página ${pagina}`;
+      anterior.disabled = pagina === 1;
+      siguiente.disabled = pagina * 20 >= Math.max(datos.total_reservas, datos.total_prestamos);
+    } catch (error) {
+      if (!isAdmin() || solicitada !== consulta) return;
+      tabla.replaceChildren();
+      seguimientoEstado.textContent = error.message;
+      anterior.disabled = pagina === 1;
+    }
+  }
+
+  filtro.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    const datos = new FormData(filtro);
+    consulta = new URLSearchParams();
+    for (const campo of ["person_id", "unit_id", "starts_at", "ends_at"]) {
+      const valor = datos.get(campo);
+      if (!valor) continue;
+      if (campo.endsWith("_at")) {
+        const fecha = fechaLima(valor);
+        if (campo === "ends_at") fecha.setUTCDate(fecha.getUTCDate() + 1);
+        consulta.set(campo, fecha.toISOString());
+      } else {
+        consulta.set(campo, valor);
+      }
+    }
+    pagina = 1;
+    seguimiento();
+  });
+
+  async function abrir(persona = null, unidad = null) {
+    await cargar();
+    try {
+      await cargarFiltros();
+      if (persona || unidad) {
+        filtro.reset();
+        const control = persona ? filtro.elements.person_id : filtro.elements.unit_id;
+        const registro = persona || unidad;
+        if (![...control.options].some((opcion) => opcion.value === registro.id)) {
+          control.add(new Option(registro.full_name || registro.inventory_code, registro.id));
+        }
+        control.value = registro.id;
+        filtro.requestSubmit();
+        filtro.scrollIntoView({ block: "nearest" });
+      }
+    } catch (error) { seguimientoEstado.textContent = error.message; }
+  }
+
+  anterior.addEventListener("click", () => { pagina -= 1; seguimiento(); });
+  siguiente.addEventListener("click", () => { pagina += 1; seguimiento(); });
+
   function limpiar() {
     totales.forEach((elemento) => { elemento.textContent = "—"; });
     Object.values(grupos).forEach((lista) => lista.replaceChildren());
     fecha.textContent = "Los datos se consultan al abrir esta sección.";
     error.hidden = true;
     error.textContent = "";
+    consulta = null;
+    filtro.reset();
+    tabla.replaceChildren();
+    seguimientoEstado.textContent = "";
+    anterior.disabled = true;
+    siguiente.disabled = true;
   }
 
   boton.addEventListener("click", cargar);
-  return { cargar, limpiar };
+  return { cargar, abrir, limpiar };
 }

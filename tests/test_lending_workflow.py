@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -13,6 +14,8 @@ from app.infrastructure.modelos_sql import (
     UbicacionDelBien,
 )
 from app.infrastructure.models import Account, Bien, Person
+
+pytestmark = pytest.mark.usefixtures("sin_horario_laboral")
 
 
 def test_reservar_confirmar_cancelar_y_conservar_relaciones_sql(

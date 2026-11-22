@@ -1,0 +1,87 @@
+import { botonAccion } from "./consolidacion.js";
+
+export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJsonForm }) {
+  const alta = document.querySelector("#sanction-form");
+  const tabla = document.querySelector("#sanctions-table");
+  const estado = document.querySelector("#sanctions-status");
+  const dialogo = document.querySelector("#sanction-editor");
+  const accion = document.querySelector("#sanction-action-form");
+  let seleccion = null;
+  let apelacion = false;
+  const tipos = { ADVERTENCIA: "Advertencia", BLOQUEO_RESERVAS: "Bloqueo de reservas" };
+  const opciones = { ratificar: "Ratificar", cumplir: "Marcar cumplida", anular: "Anular" };
+
+  function abrir(registro, apelar) {
+    seleccion = registro;
+    apelacion = apelar;
+    accion.reset();
+    dialogo.querySelector("h2").textContent = apelar ? "Apelar sanción" : "Resolver sanción";
+    document.querySelector("#sanction-context").textContent =
+      `${registro.objeto} · ${registro.motivo}${registro.apelacion ? " · Apelación: " + registro.apelacion : ""}`;
+    document.querySelector("#sanction-action-label").hidden = apelar;
+    const lista = registro.estado === "APELADA" ? ["ratificar", "anular"] : ["cumplir", "anular"];
+    accion.elements.accion.replaceChildren(...lista.map((id) => new Option(opciones[id], id)));
+    document.querySelector("#sanction-action-message").textContent = "";
+    dialogo.showModal();
+  }
+
+  async function cargar(prestamoId = null) {
+    estado.textContent = "Cargando…";
+    try {
+      const [filas, prestamos] = await Promise.all([
+        request("/sanctions"), isAdmin() ? request("/loans?limit=500") : [],
+      ]);
+      tabla.replaceChildren();
+      for (const registro of filas) {
+        const fila = document.createElement("tr");
+        const motivo = [registro.motivo, registro.apelacion && `Apelación: ${registro.apelacion}`,
+          registro.cumplimiento && `Cumplimiento: ${registro.cumplimiento}`,
+          registro.decision && `Última decisión: ${registro.decision}`].filter(Boolean).join(" · ");
+        for (const valor of [registro.persona, registro.objeto, tipos[registro.tipo] || registro.tipo, registro.estado, motivo]) {
+          makeCell(fila, valor);
+        }
+        const acciones = makeCell(fila, "");
+        if (registro.puede_resolver && ["ACTIVA", "APELADA"].includes(registro.estado)) {
+          acciones.append(botonAccion("Resolver", () => abrir(registro, false)));
+        }
+        if (registro.puede_apelar) {
+          acciones.append(botonAccion("Apelar", () => abrir(registro, true)));
+        }
+        tabla.append(fila);
+      }
+      fillSelect(alta.elements.prestamo_id, prestamos,
+        (p) => `#${p.id} · ${p.unit_code} · ${p.applicant_name}`, "Elegir préstamo");
+      if (prestamoId) {
+        if (!prestamos.some((p) => p.id === prestamoId)) {
+          const [prestamo] = await request(`/loans?loan_id=${encodeURIComponent(prestamoId)}`);
+          if (prestamo) alta.elements.prestamo_id.add(new Option(`#${prestamo.id} · ${prestamo.unit_code}`, prestamo.id));
+        }
+        alta.elements.prestamo_id.value = prestamoId;
+        alta.elements.motivo.focus();
+      }
+      estado.textContent = filas.length ? `${filas.length} sanciones` : "No hay sanciones registradas.";
+    } catch (error) { estado.textContent = error.message; }
+  }
+
+  alta.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    submitJsonForm(alta, "/sanctions", (datos) => Object.fromEntries(datos), "Sanción registrada.", cargar);
+  });
+  accion.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const boton = accion.querySelector('[type="submit"]');
+    boton.disabled = true;
+    const mensaje = document.querySelector("#sanction-action-message");
+    try {
+      const datos = { motivo: accion.elements.motivo.value };
+      if (!apelacion) datos.accion = accion.elements.accion.value;
+      await request(`/sanctions/${seleccion.id}/${apelacion ? "appeal" : "decision"}`, {
+        method: "POST", body: JSON.stringify(datos),
+      });
+      dialogo.close();
+      await cargar();
+    } catch (error) { mensaje.textContent = error.message; }
+    finally { boton.disabled = false; }
+  });
+  return { cargar, limpiar() { tabla.replaceChildren(); alta.reset(); if (dialogo.open) dialogo.close(); } };
+}

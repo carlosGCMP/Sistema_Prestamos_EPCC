@@ -1,6 +1,6 @@
 """Entrega y devolución de unidades provenientes de reservas confirmadas."""
 
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +12,7 @@ from app.application.comun import (
     bloquear_solicitante,
     bloquear_unidad,
     instante_utc,
+    validar_horario_laboral,
 )
 from app.application.politicas import validar_reserva
 from app.application.schemas import LoanCreate, LoanOut, ReturnCreate
@@ -37,7 +38,9 @@ from app.infrastructure.models import (
 )
 
 
-def entregar(sesion: Session, datos: LoanCreate, actor: Person) -> Loan:
+def entregar(
+    sesion: Session, datos: LoanCreate, actor: Person, *, instante: datetime | None = None
+) -> Loan:
     referencia = sesion.get(Reservation, datos.origin_reservation_id)
     if referencia is None:
         raise UseCaseError(404, "Reserva no encontrada")
@@ -50,7 +53,7 @@ def entregar(sesion: Session, datos: LoanCreate, actor: Person) -> Loan:
         .execution_options(populate_existing=True)
     )
     assert reserva is not None
-    inicio = ahora()
+    inicio = instante if instante is not None else ahora()
     fin = instante_utc(datos.due_at, "Vencimiento")
     if reserva.state != ReservationState.CONFIRMED:
         raise UseCaseError(409, "La entrega requiere una reserva confirmada y no atendida")
@@ -129,7 +132,14 @@ def entregar(sesion: Session, datos: LoanCreate, actor: Person) -> Loan:
     return prestamo
 
 
-def devolver(sesion: Session, identificador: int, datos: ReturnCreate, actor: Person) -> Loan:
+def devolver(
+    sesion: Session,
+    identificador: int,
+    datos: ReturnCreate,
+    actor: Person,
+    *,
+    instante: datetime | None = None,
+) -> Loan:
     referencia = sesion.get(Loan, identificador)
     if referencia is None:
         raise UseCaseError(404, "Préstamo no encontrado")
@@ -147,9 +157,11 @@ def devolver(sesion: Session, identificador: int, datos: ReturnCreate, actor: Pe
     assert prestamo is not None
     if prestamo.state not in (LoanState.ACTIVE, LoanState.OVERDUE):
         raise UseCaseError(409, "El préstamo ya fue devuelto")
-    fecha = instante_utc(datos.returned_at, "Devolución") if datos.returned_at else ahora()
-    if fecha < prestamo.starts_at or fecha > ahora():
+    momento = instante if instante is not None else ahora()
+    fecha = instante_utc(datos.returned_at, "Devolución") if datos.returned_at else momento
+    if fecha < prestamo.starts_at or fecha > momento:
         raise UseCaseError(422, "La devolución no puede ser futura ni anterior a la entrega")
+    validar_horario_laboral(fecha, "Devolución")
     if datos.disposition == UnitState.LOANED:
         raise UseCaseError(422, "La unidad devuelta no puede seguir en estado prestada")
     prestamo.returned_at = fecha

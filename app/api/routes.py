@@ -7,49 +7,47 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import joinedload
 from starlette.requests import Request
 
-from app.application.basic_use_cases import (
-    UseCaseError,
-    audit,
-    cancel_reservation,
-    create_person,
-    create_reservation,
-    decide_reservation,
-    new_category,
-    new_item,
-    new_item_type,
-    new_unit,
-)
+from app.application import catalogo
+from app.application.catalogo import new_category, new_item, new_item_type, new_unit
+from app.application.comun import UseCaseError
+from app.application.reservas import cancel_reservation, create_reservation, decide_reservation
 from app.application.schemas import (
     CategoryCreate,
     CategoryOut,
     Id,
+    InventoryRegistration,
     ItemCreate,
     ItemOut,
     PersonCreate,
+    PersonEdit,
     PersonOut,
     ReservationCreate,
     ReservationDecision,
     ReservationOut,
+    RoleChange,
     TokenResponse,
     TypeCreate,
     TypeOut,
     UnitCreate,
+    UnitDisposition,
     UnitOut,
+    UnitPublicOut,
 )
+from app.application.usuarios import cambiar_rol, create_person, deactivate_account, editar_persona
 from app.core.security import (
     AdminActor,
     CurrentAccount,
     MemberActor,
+    SessionDep,
     create_access_token,
     verify_password,
 )
 from app.core.settings import get_settings
-from app.infrastructure.database import obtener_sesion
 from app.infrastructure.models import (
     Account,
     Bien,
@@ -60,13 +58,14 @@ from app.infrastructure.models import (
     PersonState,
     PhysicalUnit,
     Reservation,
+    Role,
     Solicitante,
+    StudentProfile,
+    TeacherProfile,
     UnitState,
 )
 
 router = APIRouter()
-# Finaliza la transacción antes de enviar una respuesta de éxito al navegador.
-SessionDep = Annotated[Session, Depends(obtener_sesion, scope="function")]
 
 
 @router.post("/auth/token", response_model=TokenResponse, tags=["usuarios"])
@@ -112,9 +111,23 @@ def list_people(
     _actor: AdminActor,
     session: SessionDep,
     state: PersonState | None = None,
+    role: Role | None = None,
+    search: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[Person]:
     statement = select(Person)
+    if role is not None:
+        statement = statement.where(Person.role == role)
+    if search:
+        termino = f"%{search.strip()}%"
+        statement = statement.where(
+            or_(
+                Person.full_name.ilike(termino),
+                Person.cui.ilike(termino),
+                Person.student_profile.has(StudentProfile.university_code.ilike(termino)),
+                Person.teacher_profile.has(TeacherProfile.institutional_code.ilike(termino)),
+            )
+        )
     if state is not None:
         statement = statement.where(Person.state == state)
     return list(session.scalars(statement.order_by(Person.full_name).limit(limit)).all())
@@ -128,22 +141,19 @@ def get_person(person_id: Id, _actor: AdminActor, session: SessionDep) -> Person
     return person
 
 
+@router.patch("/people/{person_id}", response_model=PersonOut, tags=["usuarios"])
+def edit_person(person_id: Id, data: PersonEdit, actor: AdminActor, session: SessionDep) -> Person:
+    return editar_persona(session, person_id, data, actor)
+
+
+@router.patch("/people/{person_id}/role", response_model=PersonOut, tags=["usuarios"])
+def change_role(person_id: Id, data: RoleChange, actor: AdminActor, session: SessionDep) -> Person:
+    return cambiar_rol(session, person_id, data, actor)
+
+
 @router.post("/people/{person_id}/deactivate", response_model=PersonOut, tags=["usuarios"])
 def deactivate_person(person_id: Id, actor: AdminActor, session: SessionDep) -> Person:
-    person = session.scalar(
-        select(Person)
-        .where(Person.id == person_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if person is None:
-        raise HTTPException(status_code=404, detail="Persona no encontrada")
-    person.state = PersonState.INACTIVE
-    if person.account:
-        person.account.active = False
-        person.account.session_version += 1
-    audit(session, actor, "PERSONA_DESACTIVADA", "Persona", person.id)
-    return person
+    return deactivate_account(session, person_id, actor)
 
 
 @router.post(
@@ -187,28 +197,59 @@ def create_unit(data: UnitCreate, actor: AdminActor, session: SessionDep) -> Phy
     return new_unit(session, data, actor)
 
 
-@router.get("/inventory/units", response_model=list[UnitOut], tags=["inventario"])
+@router.get("/inventory/units", response_model=list[UnitOut | UnitPublicOut], tags=["inventario"])
 def list_units(
-    _actor: MemberActor,
+    actor: MemberActor,
     session: SessionDep,
     search: str | None = Query(default=None, min_length=1, max_length=100),
     state: UnitState | None = None,
     item_type_id: Id | None = None,
     limit: int = Query(default=100, ge=1, le=500),
-) -> list[PhysicalUnit]:
-    statement = select(PhysicalUnit)
+) -> list[UnitPublicOut]:
+    statement = select(PhysicalUnit).options(
+        joinedload(PhysicalUnit.item_card).joinedload(ItemCard.bien).joinedload(Bien.category)
+    )
+    if search or item_type_id is not None:
+        statement = statement.join(ItemCard).join(Bien)
     if search:
-        statement = statement.where(PhysicalUnit.inventory_code.ilike(f"%{search}%"))
+        texto = f"%{search.strip()}%"
+        statement = statement.where(
+            or_(PhysicalUnit.inventory_code.ilike(texto), Bien.name.ilike(texto))
+        )
     if state is not None:
         statement = statement.where(PhysicalUnit.state == state)
     if item_type_id is not None:
-        statement = (
-            statement.join(ItemCard)
-            .join(Bien)
-            .join(Category)
-            .where(Category.item_type_id == item_type_id)
-        )
-    return list(session.scalars(statement.order_by(PhysicalUnit.inventory_code).limit(limit)).all())
+        statement = statement.join(Category).where(Category.item_type_id == item_type_id)
+    esquema = UnitOut if actor.is_admin else UnitPublicOut
+    return [
+        esquema.model_validate(unidad)
+        for unidad in session.scalars(statement.order_by(PhysicalUnit.inventory_code).limit(limit))
+    ]
+
+
+@router.post("/inventory/register", response_model=UnitOut, status_code=201, tags=["inventario"])
+def register_item(
+    data: InventoryRegistration, actor: AdminActor, session: SessionDep
+) -> PhysicalUnit:
+    return catalogo.registrar_bien(session, data, actor)
+
+
+@router.get("/inventory/availability", response_model=list[UnitPublicOut], tags=["inventario"])
+def availability(
+    starts_at: datetime,
+    ends_at: datetime,
+    actor: MemberActor,
+    session: SessionDep,
+    search: str | None = Query(default=None, max_length=100),
+) -> list[PhysicalUnit]:
+    return catalogo.disponibles(session, actor, starts_at, ends_at, search)
+
+
+@router.patch("/inventory/units/{unit_id}/state", response_model=UnitOut, tags=["inventario"])
+def change_unit_state(
+    unit_id: Id, data: UnitDisposition, actor: AdminActor, session: SessionDep
+) -> PhysicalUnit:
+    return catalogo.cambiar_estado(session, unit_id, data, actor)
 
 
 @router.post("/reservations", response_model=ReservationOut, status_code=201, tags=["reservas"])

@@ -151,8 +151,7 @@ class ItemOut(ORMModel):
     active: bool
 
 
-class UnitCreate(BaseModel):
-    item_card_id: Id
+class UnitFields(BaseModel):
     inventory_code: str = Field(min_length=2, max_length=50)
     serial_number: str = Field(min_length=1, max_length=100)
     acquisition_date: date | None = None
@@ -162,17 +161,56 @@ class UnitCreate(BaseModel):
     accessories: list[str] = Field(default_factory=list)
 
 
-class UnitOut(ORMModel):
-    id: Id
+class UnitCreate(UnitFields):
     item_card_id: Id
-    serial_number: str
-    acquisition_date: date | None
+
+
+class InventoryRegistration(BaseModel):
+    item: ItemCreate
+    unit: UnitFields
+
+
+class UnitDisposition(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    state: UnitState
+    reason: str = Field(min_length=5, max_length=300)
+
+
+class PersonEdit(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    first_names: str = Field(min_length=1, max_length=100)
+    last_names: str = Field(min_length=1, max_length=100)
+    institutional_email: str = Field(min_length=5, max_length=150)
+
+
+class RoleChange(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    role: Role
+    reason: str = Field(min_length=5, max_length=300)
+    cui: str | None = Field(default=None, min_length=4, max_length=20)
+    student_code: str | None = Field(default=None, min_length=1, max_length=20)
+    program: str | None = Field(default=None, min_length=1, max_length=100)
+    semester: int | None = Field(default=None, ge=1, le=10)
+    teacher_code: str | None = Field(default=None, min_length=1, max_length=20)
+    specialty: str | None = Field(default=None, min_length=1, max_length=120)
+
+
+class UnitPublicOut(ORMModel):
+    id: Id
+    item_name: str
+    item_card_id: Id
+    item_type_id: Id
     inventory_code: str
     location: str
-    custody: str
     condition: str
     accessories: list[str]
     state: UnitState
+
+
+class UnitOut(UnitPublicOut):
+    serial_number: str
+    acquisition_date: date | None
+    custody: str
 
 
 class PolicyCreate(BaseModel):
@@ -237,6 +275,7 @@ class ReservationOut(ORMModel):
     ends_at: datetime
     intended_use: str
     state: ReservationState
+    operational_state: str
     decision_reason: str | None
 
 
@@ -252,7 +291,7 @@ class LoanCreate(BaseModel):
 
 class ReturnCreate(BaseModel):
     returned_at: datetime | None = None
-    condition: str = Field(min_length=2, max_length=200)
+    condition: str = Field(min_length=2, max_length=100)
     accessories: list[str] = Field(default_factory=list)
     disposition: UnitState = UnitState.AVAILABLE
 

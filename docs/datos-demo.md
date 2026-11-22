@@ -17,7 +17,7 @@ continúa usando su Compose original y el puerto 5433. No sobrescribas tu `.env`
 los comandos siguientes configuran la demo solo en la terminal donde se ejecutan.
 La demo también funciona si todavía no existe un archivo `.env`.
 
-## Primera ejecución en Linux
+## Primera ejecución en macOS o Linux
 
 Ejecutar los comandos uno por uno desde la raíz del proyecto:
 
@@ -68,7 +68,7 @@ Credenciales públicas de las cuentas de demostración:
 | Usuario | Contraseña | Acceso |
 | --- | --- | --- |
 | `admin` | `contra123456` | Personal administrativo con atribución administrativa |
-| `demo_estudiante1` | `SoloDemo-EPCC-2026!` | Estudiante con un préstamo y una reserva lista para entregar |
+| `demo_estudiante1` | `SoloDemo-EPCC-2026!` | Estudiante con un préstamo abierto y una reserva confirmada |
 | `demo_estudiante2` | `SoloDemo-EPCC-2026!` | Estudiante con una solicitud pendiente y un préstamo devuelto |
 | `demo_docente` | `SoloDemo-EPCC-2026!` | Docente con una reserva confirmada futura |
 
@@ -89,21 +89,25 @@ con el mismo hash Argon2 del aplicativo, no como texto plano en la base.
 - Un período académico del año de carga, información académica y matrículas de
   los dos estudiantes.
 
-Las fechas se calculan al cargar, no están fijadas a una entrega anterior.
-La reserva de `DEMO-LAP-002` y el préstamo activo duran hasta ocho horas después
-de la carga. La solicitud pendiente comienza dos horas después; la reserva docente
-comienza al día siguiente y dura cinco días.
+Las fechas se calculan al cargar según el horario de Lima. La reserva de
+`DEMO-LAP-002` queda programada para el turno en curso o el siguiente turno hábil.
+La solicitud pendiente y la reserva docente empiezan el siguiente día hábil.
+La reserva docente dura siete días corridos. El préstamo que sigue abierto puede
+aparecer vencido según su fecha de entrega y el momento en que se consulta.
 
 ## Recorrido sugerido para evaluar
 
 1. Entrar como `admin`, con contraseña `contra123456`, y revisar inventario y políticas.
 2. Abrir Reservas: confirmar la solicitud de `demo_estudiante2` antes de su inicio.
-3. Abrir Préstamos: entregar `DEMO-LAP-002`, cuya reserva ya está en horario vigente.
-4. Registrar su devolución y comprobar que la unidad vuelve a estar disponible.
+3. Consultar la reserva de `DEMO-LAP-002`. Durante el intervalo aprobado, abrir
+   la entrega desde la fila de la reserva.
+4. Registrar la devolución en horario laboral y comprobar el nuevo estado de la unidad.
 5. Revisar períodos, información académica y matrículas.
 6. Cerrar sesión y entrar como estudiante: solo verá sus reservas y préstamos,
    sin acceso a las pantallas administrativas.
 7. Entrar como docente y comprobar el límite de siete días.
+8. Desde un préstamo demo, registrar una sanción de prueba como administrador,
+   apelarla como titular y resolverla. Consultar las operaciones en Reportes.
 
 La confirmación ficticia de las reservas ya iniciadas se prepara únicamente
 dentro del cargador. La API normal sigue prohibiendo solicitar o confirmar una

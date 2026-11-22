@@ -15,6 +15,8 @@ from app.infrastructure.models import Account, Person, PersonState, Role
 
 password_hash = PasswordHash.recommended()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+# FastAPI comparte la sesión entre autenticación y ruta y finaliza antes de responder.
+SessionDep = Annotated[Session, Depends(obtener_sesion, scope="function")]
 
 
 def hash_password(password: str) -> str:
@@ -42,7 +44,7 @@ def create_access_token(account: Account) -> str:
 
 def get_current_account(
     token: Annotated[str, Depends(oauth2_scheme)],
-    session: Annotated[Session, Depends(obtener_sesion, scope="function")],
+    session: SessionDep,
 ) -> Account:
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

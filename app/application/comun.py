@@ -1,7 +1,8 @@
 """Errores, fechas y auditoría compartidos por los módulos del aplicativo."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,6 +26,23 @@ def instante_utc(valor: datetime, campo: str) -> datetime:
     if valor.tzinfo is None or valor.utcoffset() is None:
         raise UseCaseError(422, f"{campo} debe incluir zona horaria")
     return valor.astimezone(UTC)
+
+
+ZONA_LIMA = ZoneInfo("America/Lima")
+APERTURA = time(9)
+CIERRE = time(18)
+
+
+def dentro_del_horario(fecha: datetime) -> bool:
+    local = fecha.astimezone(ZONA_LIMA)
+    return local.weekday() < 5 and APERTURA <= local.time() <= CIERRE
+
+
+def validar_horario_laboral(fecha: datetime, campo: str) -> None:
+    if not dentro_del_horario(fecha):
+        raise UseCaseError(
+            422, f"{campo}: el horario de atención es de lunes a viernes, 09:00 a 18:00 (Lima)"
+        )
 
 
 def bloquear_solicitante(sesion: Session, identificador: int) -> Person:
