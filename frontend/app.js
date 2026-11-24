@@ -410,6 +410,7 @@ async function loadPeople() {
   document.querySelector("#people-empty").hidden = people.length > 0;
 }
 
+//submimt general, que conviertre todosd los submists en jjson
 async function submitJsonForm(form, path, convert, success, after) {
   const button = form.querySelector('button[type="submit"]');
   setLoading(button, true);
