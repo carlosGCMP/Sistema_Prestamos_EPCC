@@ -3,28 +3,18 @@
 from datetime import date, datetime
 
 from sqlalchemy import (
-    Boolean,
-    CheckConstraint,
-    Date,
-    ForeignKey,
-    Identity,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-    func,
+    Boolean, CheckConstraint, Date, ForeignKey, Identity, Integer, String, Text,
+    UniqueConstraint, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database import Base
-from app.infrastructure.models import IDENTIFICADOR, UTCDateTime
+from app.infrastructure.modelos_tipos import IDENTIFICADOR, UTCDateTime
 
 
 class PersonalAdministrativo(Base):
     __tablename__ = "solicitante_personal_administrativo"
-    id_solicitante: Mapped[int] = mapped_column(
-        ForeignKey("solicitante.id_solicitante"), primary_key=True
-    )
+    id_solicitante: Mapped[int] = mapped_column(ForeignKey("solicitante.id_solicitante"), primary_key=True)
     id_persona: Mapped[int] = mapped_column(ForeignKey("persona.id_persona"), unique=True)
     codigo_personal: Mapped[str] = mapped_column(String(20))
     departamento: Mapped[str] = mapped_column(String(100))
@@ -57,9 +47,7 @@ class RegistroDeReserva(Base):
     __tablename__ = "registro_de_reserva"
     __table_args__ = (CheckConstraint("fecha_expiracion > fecha_reserva"),)
     id_reserva: Mapped[int] = mapped_column(IDENTIFICADOR, Identity(), primary_key=True)
-    id_solicitud: Mapped[int] = mapped_column(
-        ForeignKey("solicitud_de_reserva.id_solicitud"), unique=True
-    )
+    id_solicitud: Mapped[int] = mapped_column(ForeignKey("solicitud_de_reserva.id_solicitud"), unique=True)
     id_solicitante: Mapped[int] = mapped_column(ForeignKey("solicitante.id_solicitante"))
     id_unidad_fisica: Mapped[int] = mapped_column(ForeignKey("unidad_fisica.id_unidad_fisica"))
     fecha_reserva: Mapped[datetime] = mapped_column(UTCDateTime())
@@ -71,9 +59,7 @@ class PrestamoAprobadoDeReserva(Base):
     __tablename__ = "prestamo_aprobado_de_reserva"
     __table_args__ = (CheckConstraint("fecha_fin > fecha_inicio"),)
     id_prestamo_aprobado: Mapped[int] = mapped_column(IDENTIFICADOR, Identity(), primary_key=True)
-    id_reserva: Mapped[int] = mapped_column(
-        ForeignKey("registro_de_reserva.id_reserva"), unique=True
-    )
+    id_reserva: Mapped[int] = mapped_column(ForeignKey("registro_de_reserva.id_reserva"), unique=True)
     fecha_aprobacion: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
     fecha_inicio: Mapped[date] = mapped_column(Date)
     fecha_fin: Mapped[date] = mapped_column(Date)
@@ -189,9 +175,7 @@ class Incidencia(Base):
     id_incidencia: Mapped[int] = mapped_column(IDENTIFICADOR, Identity(), primary_key=True)
     id_solicitante: Mapped[int] = mapped_column(ForeignKey("solicitante.id_solicitante"))
     id_administrador: Mapped[int] = mapped_column(ForeignKey("administrador.id_administrador"))
-    id_tipo_incidencia: Mapped[int] = mapped_column(
-        ForeignKey("tipo_de_incidencia.id_tipo_incidencia")
-    )
+    id_tipo_incidencia: Mapped[int] = mapped_column(ForeignKey("tipo_de_incidencia.id_tipo_incidencia"))
     id_estado: Mapped[int] = mapped_column(ForeignKey("estado_de_la_incidencia.id_estado"))
     fecha_incidencia: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
     descripcion: Mapped[str] = mapped_column(Text)

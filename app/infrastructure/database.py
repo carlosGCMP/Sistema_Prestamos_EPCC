@@ -1,107 +1,145 @@
-"""Acceso a PostgreSQL y ciclo de vida de las sesiones.
 
-Arranque: esperar PostgreSQL → cargar la conexión original → validar y crear tablas.
-Petición: abrir sesión → ejecutar el caso de uso → confirmar o revertir → cerrar.
+"""
+Configuración de la base de datos.
 
-Importar este módulo no abre conexiones. El motor y la fábrica de sesiones se
-reutilizan desde conexion_python_base_datos.py, que permanece sin modificaciones.
+Responsabilidades:
+- Esperar a que PostgreSQL esté disponible.
+- Obtener el motor de conexión.
+- Validar que las tablas creadas mediante los scripts SQL
+  tengan la estructura esperada por los modelos ORM.
+- Cargar catálogos y políticas iniciales.
+- Administrar las sesiones de SQLAlchemy.
+
+La creación de tablas corresponde exclusivamente a los scripts SQL.
 """
 
 import time
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
-from functools import lru_cache
 
-import psycopg
-from sqlalchemy import Engine, make_url, text
+from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
-from app.core.settings import get_settings
+from fastapi import Depends
+
 from app.infrastructure.schema import validar_esquema
 
 
 class Base(DeclarativeBase):
-    """Registro de modelos ORM; permite importarlos sin conectarse a PostgreSQL."""
+    """Base declarativa común para los modelos ORM."""
+    pass
 
 
-def esperar_base_datos() -> None:
-    """Espera un tiempo limitado, sin imprimir la URL ni sus credenciales."""
-    configuracion = get_settings()
-    direccion = make_url(configuracion.database_url)
-    if direccion.drivername != "postgresql+psycopg":
-        raise ValueError("DATABASE_URL debe utilizar el controlador postgresql+psycopg.")
+def esperar_base_datos(
+    intentos: int = 10,
+    espera: int = 2
+) -> None:
+    """
+    Espera hasta que PostgreSQL esté disponible.
+    """
+    from app.conexion_python_base_datos import DATABASE_URL
 
-    # Psycopg recibe una URI PostgreSQL, sin el sufijo de controlador de SQLAlchemy.
-    uri = direccion.set(drivername="postgresql").render_as_string(hide_password=False)
-    limite = time.monotonic() + configuracion.database_wait_seconds
-    while True:
+    if not DATABASE_URL:
+        raise RuntimeError(
+            "No se ha configurado DATABASE_URL."
+        )
+
+    from sqlalchemy import create_engine
+
+    motor_temporal = create_engine(DATABASE_URL)
+
+    for intento in range(intentos):
         try:
-            with psycopg.connect(uri, connect_timeout=2):
+            with motor_temporal.connect():
+                print("Conexión con PostgreSQL establecida.")
+                motor_temporal.dispose()
                 return
-        except psycopg.OperationalError:
-            restante = limite - time.monotonic()
-            if restante <= 0:
+
+        except Exception:
+            if intento == intentos - 1:
+                motor_temporal.dispose()
                 raise RuntimeError(
-                    "PostgreSQL no está disponible. Revisa DATABASE_URL en .env "
-                    "y ejecuta 'docker compose up -d db'."
-                ) from None
-            time.sleep(min(1, restante))
+                    "No se pudo conectar con PostgreSQL."
+                )
+
+            print(
+                f"Esperando base de datos... "
+                f"({intento + 1}/{intentos})"
+            )
+            time.sleep(espera)
 
 
-@lru_cache
-def obtener_motor() -> Engine:
-    """Carga una sola vez el motor original, después de comprobar PostgreSQL."""
+def obtener_motor():
+    """
+    Obtiene el motor de conexión configurado para la aplicación.
+    """
     esperar_base_datos()
-    # El módulo protegido consulta SELECT version() al importarse: no cargarlo antes.
+
     from app.conexion_python_base_datos import motor_base_datos
 
     return motor_base_datos
 
 
-def inicializar_base_datos(motor: Engine | None = None) -> Engine:
-    """Valida tablas existentes y crea solo las faltantes; no ejecuta migraciones."""
-    # Los modelos deben registrarse antes de consultar Base.metadata.
-    import app.infrastructure.models  # noqa: F401
-    from app.infrastructure.catalogos import cargar_catalogos
-    from app.infrastructure.semillas_politicas import cargar_politicas_iniciales
+def inicializar_base_datos() -> None:
+    """
+    Valida el esquema existente y carga los datos iniciales.
 
-    motor = motor if motor is not None else obtener_motor()
-    with motor.begin() as conexion:
-        if motor.dialect.name == "postgresql":
-            # Evita que dos procesos creen las mismas tablas durante el arranque.
-            conexion.execute(text("SELECT pg_advisory_xact_lock(73421001)"))
+    Las tablas deben existir previamente porque son creadas
+    mediante los scripts SQL del proyecto.
+    """
+
+    # Importar los modelos para registrar todas las tablas
+    # en Base.metadata.
+    import app.infrastructure.models
+
+    from app.application.catalogos import cargar_catalogos
+    from app.application.politicas import cargar_politicas_iniciales
+
+    motor = obtener_motor()
+
+    with motor.connect() as conexion:
+
+        # Comprobar que la estructura SQL coincida con los modelos.
         validar_esquema(conexion, Base.metadata)
-        Base.metadata.create_all(bind=conexion)
-        cargar_catalogos(conexion)
-        cargar_politicas_iniciales(conexion)
-    return motor
+
+    # Cargar datos iniciales.
+    cargar_catalogos()
+    cargar_politicas_iniciales()
 
 
 def crear_sesion() -> Session:
-    """Reutiliza la fábrica original sin modificar su configuración global."""
-    obtener_motor()
-    from app.conexion_python_base_datos import SesionBaseDatos
+    """
+    Crea una sesión de SQLAlchemy.
+    """
+    from app.conexion_python_base_datos import SessionBaseDatos
 
-    return SesionBaseDatos(expire_on_commit=False)
-
-
-@contextmanager
-def abrir_sesion() -> Iterator[Session]:
-    """Agrupa una operación completa: confirma al terminar o revierte si falla."""
-    with crear_sesion() as sesion:
-        try:
-            yield sesion
-            sesion.commit()
-        except BaseException:
-            sesion.rollback()
-            raise
+    return SessionBaseDatos()
 
 
-def obtener_sesion() -> Generator[Session]:
-    """Dependencia de FastAPI; comparte una sesión durante cada petición."""
-    with abrir_sesion() as sesion:
+def abrir_sesion():
+    """
+    Abre una sesión y administra su ciclo de vida.
+    """
+    sesion = crear_sesion()
+
+    try:
         yield sesion
+        sesion.commit()
+
+    except Exception:
+        sesion.rollback()
+        raise
+
+    finally:
+        sesion.close()
 
 
-# Compatibilidad con los imports y las sustituciones de dependencias existentes.
+def obtener_sesion(
+    sesion: Session = Depends(abrir_sesion)
+):
+    """
+    Dependencia de FastAPI para obtener una sesión.
+    """
+    return sesion
+
+
+# Alias para mantener compatibilidad con imports anteriores.
 get_session = obtener_sesion
