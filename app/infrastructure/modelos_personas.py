@@ -1,24 +1,33 @@
 from __future__ import annotations
 
-import json
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from decimal import Decimal
-from enum import StrEnum
-from typing import Any
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey,
-    Identity, Index, Integer, Numeric, String, Text, TypeDecorator,
-    UniqueConstraint, case, func, select, text,
+    Boolean,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Identity,
+    Integer,
+    Numeric,
+    String,
+    case,
+    func,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.core.reglas import clasificar_reserva
 from app.infrastructure.database import Base
+from app.infrastructure.modelos_tipos import (
+    IDENTIFICADOR,
+    PersonState,
+    Role,
+    UTCDateTime,
+    enum_type,
+)
 
-from app.infrastructure.modelos_tipos import IDENTIFICADOR, UTCDateTime, Role, PersonState, UnitState, ReservationState, LoanState, UseMode, TimeUnit, enum_type
 
 class Person(Base):
     __tablename__ = "persona"
@@ -84,6 +93,7 @@ class Person(Base):
     def applicant_id(self) -> int | None:
         return self.applicant.id if self.applicant else None
 
+
 class Account(Base):
     __tablename__ = "cuenta"
     id: Mapped[int] = mapped_column("id_cuenta", IDENTIFICADOR, Identity(), primary_key=True)
@@ -109,6 +119,7 @@ class Account(Base):
     def active(self, valor: bool) -> None:
         self.status = "activa" if valor else "inactiva"
 
+
 class Solicitante(Base):
     """Identidad del solicitante; las credenciales pertenecen solamente a cuenta."""
 
@@ -125,12 +136,14 @@ class Solicitante(Base):
     )
     person: Mapped[Person] = relationship(back_populates="applicant")
 
+
 class Administrador(Base):
     __tablename__ = "administrador"
     id: Mapped[int] = mapped_column("id_administrador", IDENTIFICADOR, Identity(), primary_key=True)
     account_id: Mapped[int] = mapped_column(
         "id_cuenta", ForeignKey("cuenta.id_cuenta"), unique=True
     )
+
 
 class StudentProfile(Base):
     __tablename__ = "solicitante_estudiante"
@@ -144,6 +157,7 @@ class StudentProfile(Base):
     program: Mapped[str] = mapped_column("programa_academico", String(100))
     semester: Mapped[int] = mapped_column("semestre", Integer)
 
+
 class TeacherProfile(Base):
     __tablename__ = "solicitante_docente"
     applicant_id: Mapped[int] = mapped_column(
@@ -156,6 +170,7 @@ class TeacherProfile(Base):
     specialty: Mapped[str] = mapped_column("especialidad", String(120))
     department: Mapped[str] = mapped_column("departamento", String(100), default="EPCC")
     position: Mapped[str] = mapped_column("cargo", String(100), default="Docente")
+
 
 class AcademicRecord(Base):
     __tablename__ = "informacion_estudiante"

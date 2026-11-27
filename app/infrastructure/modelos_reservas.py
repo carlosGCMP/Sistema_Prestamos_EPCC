@@ -1,24 +1,21 @@
 from __future__ import annotations
 
-import json
-from datetime import UTC, date, datetime
-from decimal import Decimal
-from enum import StrEnum
-from typing import Any
+from datetime import UTC, datetime
 
-from sqlalchemy import (
-    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey,
-    Identity, Index, Integer, Numeric, String, Text, TypeDecorator,
-    UniqueConstraint, case, func, select, text,
-)
-from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy import CheckConstraint, ForeignKey, Identity, Index, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.reglas import clasificar_reserva
 from app.infrastructure.database import Base
+from app.infrastructure.modelos_inventario import PhysicalUnit
+from app.infrastructure.modelos_personas import Solicitante
+from app.infrastructure.modelos_tipos import (
+    IDENTIFICADOR,
+    ReservationState,
+    UTCDateTime,
+    enum_type,
+)
 
-from app.infrastructure.modelos_tipos import IDENTIFICADOR, UTCDateTime, Role, PersonState, UnitState, ReservationState, LoanState, UseMode, TimeUnit, enum_type
 
 class Reservation(Base):
     __tablename__ = "solicitud_de_reserva"

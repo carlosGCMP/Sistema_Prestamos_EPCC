@@ -1,24 +1,27 @@
 from __future__ import annotations
 
-import json
-from datetime import UTC, date, datetime
-from decimal import Decimal
-from enum import StrEnum
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey,
-    Identity, Index, Integer, Numeric, String, Text, TypeDecorator,
-    UniqueConstraint, case, func, select, text,
+    JSON,
+    Boolean,
+    Date,
+    ForeignKey,
+    Identity,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    select,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.core.reglas import clasificar_reserva
 from app.infrastructure.database import Base
+from app.infrastructure.modelos_tipos import IDENTIFICADOR, UnitState, UTCDateTime, enum_type
 
-from app.infrastructure.modelos_tipos import IDENTIFICADOR, UTCDateTime, Role, PersonState, UnitState, ReservationState, LoanState, UseMode, TimeUnit, enum_type
 
 class ItemType(Base):
     __tablename__ = "tipo_de_bien"
@@ -27,6 +30,7 @@ class ItemType(Base):
     lendable: Mapped[bool] = mapped_column("prestable", Boolean, default=True)
     active: Mapped[bool] = mapped_column("activo", Boolean, default=True)
     categories: Mapped[list[Category]] = relationship(back_populates="item_type")
+
 
 class Category(Base):
     __tablename__ = "categoria_del_bien"
@@ -42,6 +46,7 @@ class Category(Base):
     active: Mapped[bool] = mapped_column("activo", Boolean, default=True)
     item_type: Mapped[ItemType] = relationship(back_populates="categories")
 
+
 class Bien(Base):
     __tablename__ = "bien"
     id: Mapped[int] = mapped_column("id_bien", IDENTIFICADOR, Identity(), primary_key=True)
@@ -52,6 +57,7 @@ class Bien(Base):
     description: Mapped[str | None] = mapped_column("descripcion", Text)
     attributes: Mapped[dict[str, Any]] = mapped_column("caracteristicas", JSON, default=dict)
     category: Mapped[Category] = relationship()
+
 
 class ItemCard(Base):
     __tablename__ = "ficha_de_bien"
@@ -91,6 +97,7 @@ class ItemCard(Base):
     @property
     def item_type_id(self) -> int:
         return self.bien.category.item_type_id
+
 
 class PhysicalUnit(Base):
     __tablename__ = "unidad_fisica"

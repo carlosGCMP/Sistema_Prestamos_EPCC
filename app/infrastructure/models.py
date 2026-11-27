@@ -3,53 +3,67 @@
 Las clases están organizadas por dominio en módulos independientes.
 """
 
-from app.infrastructure.modelos_tipos import (
-    IDENTIFICADOR,
-    Role,
-    PersonState,
-    UnitState,
-    ReservationState,
-    LoanState,
-    UseMode,
-    TimeUnit,
-    enum_type,
-    UTCDateTime,
-)
-
-from app.infrastructure.modelos_personas import (
-    Person,
-    Account,
-    Solicitante,
-    Administrador,
-    StudentProfile,
-    TeacherProfile,
-    AcademicRecord,
-)
-
+# Registrar las tablas auxiliares en el mismo metadata de SQLAlchemy.
+from app.infrastructure import modelos_sql  # noqa: F401
+from app.infrastructure.modelos_auditoria import AuditEvent
 from app.infrastructure.modelos_inventario import (
-    ItemType,
-    Category,
     Bien,
+    Category,
     ItemCard,
+    ItemType,
     PhysicalUnit,
 )
-
-from app.infrastructure.modelos_politicas import (
-    LoanPolicy,
+from app.infrastructure.modelos_personas import (
+    AcademicRecord,
+    Account,
+    Administrador,
+    Person,
+    Solicitante,
+    StudentProfile,
+    TeacherProfile,
+)
+from app.infrastructure.modelos_politicas import LoanPolicy
+from app.infrastructure.modelos_prestamos import Loan, Renewal
+from app.infrastructure.modelos_reservas import Reservation
+from app.infrastructure.modelos_tipos import (
+    IDENTIFICADOR,
+    LoanState,
+    PersonState,
+    ReservationState,
+    Role,
+    TimeUnit,
+    UnitState,
+    UseMode,
+    UTCDateTime,
+    enum_type,
 )
 
-from app.infrastructure.modelos_reservas import (
-    Reservation,
-)
-
-from app.infrastructure.modelos_prestamos import (
-    Loan,
-    Renewal,
-)
-
-from app.infrastructure.modelos_auditoria import (
-    AuditEvent,
-)
-
-# Registrar las tablas auxiliares en el mismo metadata de SQLAlchemy.
-from app.infrastructure import modelos_sql  # noqa: E402, F401
+__all__ = [
+    "IDENTIFICADOR",
+    "AcademicRecord",
+    "Account",
+    "Administrador",
+    "AuditEvent",
+    "Bien",
+    "Category",
+    "ItemCard",
+    "ItemType",
+    "Loan",
+    "LoanPolicy",
+    "LoanState",
+    "Person",
+    "PersonState",
+    "PhysicalUnit",
+    "Renewal",
+    "Reservation",
+    "ReservationState",
+    "Role",
+    "Solicitante",
+    "StudentProfile",
+    "TeacherProfile",
+    "TimeUnit",
+    "UnitState",
+    "UseMode",
+    "UTCDateTime",
+    "enum_type",
+]

@@ -1,24 +1,15 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
-from decimal import Decimal
-from enum import StrEnum
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import (
-    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey,
-    Identity, Index, Integer, Numeric, String, Text, TypeDecorator,
-    UniqueConstraint, case, func, select, text,
-)
-from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy import ForeignKey, Identity, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.reglas import clasificar_reserva
 from app.infrastructure.database import Base
+from app.infrastructure.modelos_tipos import IDENTIFICADOR, UTCDateTime
 
-from app.infrastructure.modelos_tipos import IDENTIFICADOR, UTCDateTime, Role, PersonState, UnitState, ReservationState, LoanState, UseMode, TimeUnit, enum_type
 
 class AuditEvent(Base):
     __tablename__ = "registro_auditoria"

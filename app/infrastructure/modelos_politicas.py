@@ -1,24 +1,30 @@
 from __future__ import annotations
 
-import json
-from datetime import UTC, date, datetime
+from datetime import datetime
 from decimal import Decimal
-from enum import StrEnum
-from typing import Any
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey,
-    Identity, Index, Integer, Numeric, String, Text, TypeDecorator,
-    UniqueConstraint, case, func, select, text,
+    JSON,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Identity,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
 )
-from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.reglas import clasificar_reserva
 from app.infrastructure.database import Base
+from app.infrastructure.modelos_tipos import (
+    IDENTIFICADOR,
+    Role,
+    TimeUnit,
+    UTCDateTime,
+    enum_type,
+)
 
-from app.infrastructure.modelos_tipos import IDENTIFICADOR, UTCDateTime, Role, PersonState, UnitState, ReservationState, LoanState, UseMode, TimeUnit, enum_type
 
 class LoanPolicy(Base):
     __tablename__ = "politicas_del_prestamo"

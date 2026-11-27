@@ -1,22 +1,9 @@
 from __future__ import annotations
 
-import json
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
 
-from sqlalchemy import (
-    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey,
-    Identity, Index, Integer, Numeric, String, Text, TypeDecorator,
-    UniqueConstraint, case, func, select, text,
-)
-from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.sql.elements import ColumnElement
-
-from app.core.reglas import clasificar_reserva
-from app.infrastructure.database import Base
+from sqlalchemy import BigInteger, DateTime, Enum, Integer, TypeDecorator
 
 # SQLite necesita INTEGER para autoincrementar durante las pruebas; PostgreSQL usa BIGINT.
 IDENTIFICADOR = BigInteger().with_variant(Integer, "sqlite")
@@ -28,15 +15,18 @@ class Role(StrEnum):
     ADMINISTRATIVE = "PERSONAL_ADMINISTRATIVO"
     INVENTORY_ADMIN = "ADMIN_INVENTARIO"  # Compatibilidad con procesos históricos.
 
+
 class PersonState(StrEnum):
     ACTIVE = "ACTIVA"
     INACTIVE = "INACTIVA"
+
 
 class UnitState(StrEnum):
     AVAILABLE = "DISPONIBLE"
     LOANED = "PRESTADA"
     MAINTENANCE = "MANTENIMIENTO"
     RETIRED = "BAJA"
+
 
 class ReservationState(StrEnum):
     PENDING = "PENDIENTE"
@@ -46,19 +36,23 @@ class ReservationState(StrEnum):
     FULFILLED = "ATENDIDA"
     EXPIRED = "VENCIDA"
 
+
 class LoanState(StrEnum):
     ACTIVE = "ACTIVO"
     OVERDUE = "VENCIDO"
     RETURNED = "DEVUELTO"
     LOST = "CERRADO_POR_PERDIDA"
 
+
 class UseMode(StrEnum):
     ON_SITE = "EN_SITIO"
     TAKE_HOME = "RETIRO"
 
+
 class TimeUnit(StrEnum):
     HOURS = "HORAS"
     DAYS = "DIAS"
+
 
 def enum_type(enum_class: type[StrEnum], name: str) -> Enum:
     """Estados legibles almacenados como VARCHAR con una restricción CHECK."""
@@ -69,6 +63,7 @@ def enum_type(enum_class: type[StrEnum], name: str) -> Enum:
         create_constraint=True,
         values_callable=lambda items: [item.value for item in items],
     )
+
 
 class UTCDateTime(TypeDecorator[datetime]):
     """Guarda instantes UTC y conserva la zona horaria también en las pruebas."""
