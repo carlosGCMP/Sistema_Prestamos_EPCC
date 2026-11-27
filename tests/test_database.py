@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Annotated
 from unittest.mock import Mock
 
@@ -11,7 +12,7 @@ import psycopg
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy import Connection, create_engine, inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -96,6 +97,59 @@ def test_esperar_rechaza_controlador_incorrecto(monkeypatch: pytest.MonkeyPatch)
         database.esperar_base_datos()
 
 
+def test_obtener_motor_reutiliza_conexion_original(monkeypatch: pytest.MonkeyPatch) -> None:
+    motor = create_engine("sqlite+pysqlite:///:memory:")
+    modulo = ModuleType("app.conexion_python_base_datos")
+    modulo.motor_base_datos = motor
+    monkeypatch.setitem(sys.modules, modulo.__name__, modulo)
+    esperar = Mock()
+    monkeypatch.setattr(database, "esperar_base_datos", esperar)
+    database.obtener_motor.cache_clear()
+    try:
+        assert database.obtener_motor() is motor
+        assert database.obtener_motor() is motor
+        esperar.assert_called_once_with()
+    finally:
+        database.obtener_motor.cache_clear()
+        motor.dispose()
+
+
+def test_crear_sesion_reutiliza_fabrica_original(monkeypatch: pytest.MonkeyPatch) -> None:
+    motor = create_engine("sqlite+pysqlite:///:memory:")
+    fabrica = sessionmaker(bind=motor, autoflush=False)
+    modulo = ModuleType("app.conexion_python_base_datos")
+    modulo.SesionBaseDatos = fabrica
+    monkeypatch.setitem(sys.modules, modulo.__name__, modulo)
+    obtener_motor = Mock(return_value=motor)
+    monkeypatch.setattr(database, "obtener_motor", obtener_motor)
+    try:
+        with database.crear_sesion() as sesion:
+            assert sesion.get_bind() is motor
+            assert sesion.autoflush is False
+            assert sesion.expire_on_commit is False
+        obtener_motor.assert_called_once_with()
+        assert fabrica.kw["expire_on_commit"] is True
+    finally:
+        motor.dispose()
+
+
+def test_inicializar_sin_motor_usa_configuracion_original(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    motor = create_engine("sqlite+pysqlite:///:memory:")
+    obtener_motor = Mock(return_value=motor)
+    monkeypatch.setattr(database, "obtener_motor", obtener_motor)
+    try:
+        assert database.inicializar_base_datos() is motor
+        obtener_motor.assert_called_once_with()
+        assert len(inspect(motor).get_table_names()) == 45
+        estados = database.Base.metadata.tables["estado_de_la_reserva"]
+        with motor.connect() as conexion:
+            assert "PENDIENTE" in conexion.scalars(select(estados.c.nombre_estado)).all()
+    finally:
+        motor.dispose()
+
+
 def test_inicializar_crea_tablas_y_conserva_datos() -> None:
     motor = create_engine("sqlite+pysqlite:///:memory:")
     try:
@@ -112,6 +166,32 @@ def test_inicializar_crea_tablas_y_conserva_datos() -> None:
         with Session(motor) as sesion:
             assert sesion.scalar(select(Category.name)) == "No borrar"
         assert "solicitud_de_reserva" in inspect(motor).get_table_names()
+    finally:
+        motor.dispose()
+
+
+def test_inicializar_revierte_catalogos_si_fallan_politicas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.infrastructure import semillas_politicas
+
+    motor = create_engine("sqlite+pysqlite:///:memory:")
+    try:
+        database.inicializar_base_datos(motor)
+        estados = database.Base.metadata.tables["estado_de_la_reserva"]
+        with motor.begin() as conexion:
+            conexion.execute(estados.delete())
+
+        def fallar_carga(conexion: Connection) -> None:
+            assert "PENDIENTE" in conexion.scalars(select(estados.c.nombre_estado)).all()
+            raise RuntimeError("Carga interrumpida")
+
+        monkeypatch.setattr(semillas_politicas, "cargar_politicas_iniciales", fallar_carga)
+        with pytest.raises(RuntimeError, match="Carga interrumpida"):
+            database.inicializar_base_datos(motor)
+
+        with motor.connect() as conexion:
+            assert conexion.scalars(select(estados.c.nombre_estado)).all() == []
     finally:
         motor.dispose()
 

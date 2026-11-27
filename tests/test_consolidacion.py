@@ -8,14 +8,14 @@ from threading import Barrier
 import pytest
 from fastapi.testclient import TestClient
 
-from app.application import catalogo, prestamos, reportes, reservas
+from app.application import catalogo, prestamos, reportes, reservas, usuarios
 
 LUNES = datetime(2026, 11, 23, 14, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
 def reloj(monkeypatch: pytest.MonkeyPatch) -> None:
-    for modulo in (reservas, prestamos, catalogo, reportes):
+    for modulo in (reservas, prestamos, catalogo, reportes, usuarios):
         monkeypatch.setattr(modulo, "ahora", lambda: LUNES - timedelta(days=1))
 
 
