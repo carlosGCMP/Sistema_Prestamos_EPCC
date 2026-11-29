@@ -1,4 +1,4 @@
-import { fechaLima } from "./consolidacion.js";
+import { fechaLima } from "./consolidacion.js?v=3";
 
 // Pantallas de políticas, préstamos y datos académicos. Sin bibliotecas externas.
 export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
@@ -36,7 +36,7 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
       parrafo.textContent = texto;
       contenido.append(parrafo);
     }
-    modal.hidden = false;
+    modal.showModal();
   }
 
   function actualizarReservas(filas) {
@@ -47,18 +47,25 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     fillSelect(document.querySelector('#loan-form [name="reservation_id"]'), vigentes,
       (reserva) => `Reserva ${reserva.id} · ${reserva.unit_code} · ${reserva.unit_name} · vence ${dateLabel(reserva.ends_at)}`,
       "Selecciona una reserva confirmada en horario vigente");
+    altaPrestamo.disabled = vigentes.length === 0;
   }
 
   const formularioPrestamo = document.querySelector("#loan-form");
+  const altaPrestamo = formularioPrestamo.querySelector('button[type="submit"]');
   formularioPrestamo.elements.reservation_id.addEventListener("change", () => {
     const reserva = reservas.find((elemento) => elemento.id === formularioPrestamo.elements.reservation_id.value);
-    if (!reserva) return;
+    if (!reserva) {
+      formularioPrestamo.elements.due_date.value = "";
+      formularioPrestamo.elements.due_date.removeAttribute("max");
+      return;
+    }
     formularioPrestamo.elements.due_date.value = fechaLocal(reserva.ends_at);
     formularioPrestamo.elements.due_date.max = fechaLocal(reserva.ends_at);
   });
-  formularioPrestamo.addEventListener("submit", (evento) => {
+  formularioPrestamo.addEventListener("submit", async (evento) => {
     evento.preventDefault();
-    submitJsonForm(formularioPrestamo, "/loans", (datos) => ({
+    if (altaPrestamo.disabled) return;
+    await submitJsonForm(formularioPrestamo, "/loans", (datos) => ({
       origin_reservation_id: datos.get("reservation_id"),
       due_at: fechaLima(datos.get("due_date")).toISOString(),
       use_mode: datos.get("modalidad_uso"),
@@ -66,36 +73,47 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
       delivered_accessories: String(datos.get("accesorios_entregados")).split(",").map((valor) => valor.trim()).filter(Boolean),
       notes: String(datos.get("notes")).trim() || null,
     }), "Préstamo entregado.", refrescar);
+    altaPrestamo.disabled = formularioPrestamo.elements.reservation_id.disabled;
   });
 
+  const modalDevolucion = document.querySelector("#modal-devolver");
+  const formularioDevolucion = document.querySelector("#return-form");
+  const errorDevolucion = document.querySelector("#return-error");
+
   function abrirDevolucion(prestamo) {
-    const modal = document.querySelector("#modal-devolver");
-    const condicion = document.querySelector("#modal-devolver-condicion");
-    const accesorios = document.querySelector("#modal-devolver-accesorios");
-    const destino = document.querySelector("#modal-devolver-destino");
-    condicion.value = "";
-    document.querySelector("#return-accessories").textContent = `Accesorios entregados: ${prestamo.delivered_accessories.join(", ") || "Ninguno"}`;
-    accesorios.value = "";
-    destino.value = "DISPONIBLE";
-    const aceptar = modal.querySelector('[data-action="aceptar-modal"]');
-    aceptar.onclick = async () => {
-      if (!condicion.value.trim() || !condicion.reportValidity()) {
-        showToast("Indica la condición del bien recibido.", true);
-        return;
-      }
+    formularioDevolucion.reset();
+    document.querySelector("#return-accessories").textContent =
+      `Accesorios entregados: ${prestamo.delivered_accessories.join(", ") || "Ninguno"}`;
+    errorDevolucion.textContent = "";
+    errorDevolucion.hidden = true;
+    formularioDevolucion.onsubmit = async (evento) => {
+      evento.preventDefault();
+      const datos = new FormData(formularioDevolucion);
+      const aceptar = evento.submitter || formularioDevolucion.querySelector('[type="submit"]');
+      if (aceptar.disabled) return;
       aceptar.disabled = true;
+      errorDevolucion.hidden = true;
       try {
+        const condition = datos.get("condition").trim();
+        if (condition.length < 2) throw new Error("Indica la condición del bien con al menos dos caracteres.");
+        const fecha = datos.get("returned_at");
         await request(`/loans/${prestamo.id}/return`, { method: "POST", body: JSON.stringify({
-          condition: condicion.value.trim(), accessories: accesorios.value.split(",").map((valor) => valor.trim()).filter(Boolean),
-          disposition: destino.value,
+          condition,
+          accessories: datos.get("accessories").split(",").map((valor) => valor.trim()).filter(Boolean),
+          disposition: datos.get("disposition"),
+          returned_at: fecha ? fechaLima(fecha).toISOString() : null,
         }) });
-        modal.hidden = true;
-        showToast("Devolución registrada.");
-        await refrescar();
-      } catch (error) { showToast(error.message, true); }
-      finally { aceptar.disabled = false; }
+      } catch (error) {
+        errorDevolucion.textContent = error.message;
+        errorDevolucion.hidden = false;
+        return;
+      } finally { aceptar.disabled = false; }
+      modalDevolucion.close();
+      showToast("Devolución registrada.");
+      try { await refrescar(); }
+      catch { showToast("Devolución registrada. Pulsa Actualizar para revisar el resultado.", true); }
     };
-    modal.hidden = false;
+    modalDevolucion.showModal();
   }
 
   async function cargarPrestamos() {
@@ -233,7 +251,9 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
     evento.preventDefault();
     submitJsonForm(formularioPeriodo, "/academic/terms", (datos) => {
       if (datos.get("fecha_fin") <= datos.get("fecha_inicio")) throw new Error("El fin del período debe ser posterior al inicio.");
-      return Object.fromEntries(datos.entries());
+      const nombre = datos.get("nombre_semestre").trim();
+      if (nombre.length < 2) throw new Error("Indica un nombre de período de al menos dos caracteres.");
+      return { ...Object.fromEntries(datos), nombre_semestre: nombre };
     }, "Período registrado.", cargarAcademico);
   });
   const formularioEstudiante = document.querySelector("#academic-student-form");
@@ -342,11 +362,8 @@ export function crearModulos({ request, showToast, submitJsonForm, fillSelect,
   });
 
   for (const cerrar of document.querySelectorAll('[data-action="cerrar-modal"]')) {
-    cerrar.addEventListener("click", () => { cerrar.closest(".modal").hidden = true; });
+    cerrar.addEventListener("click", () => { cerrar.closest("dialog").close(); });
   }
-  document.addEventListener("keydown", (evento) => {
-    if (evento.key === "Escape") document.querySelectorAll(".modal").forEach((modal) => { modal.hidden = true; });
-  });
   return { cargarPoliticas, cargarPrestamos, cargarAcademico, actualizarReservas,
     limpiar() { politicas = []; reservas = []; consultaAcademica++; resumenAcademico = null; historial.hidden = true; } };
 }

@@ -1,7 +1,7 @@
-import { botonAccion, crearGestion, fechaLima } from "./consolidacion.js";
-import { crearSanciones } from "./sanciones.js";
-import { crearReportes } from "./reportes.js?v=2";
-import { crearModulos } from "./modulos.js";
+import { botonAccion, crearGestion, fechaLima } from "./consolidacion.js?v=3";
+import { crearSanciones } from "./sanciones.js?v=3";
+import { crearReportes } from "./reportes.js?v=3";
+import { crearModulos } from "./modulos.js?v=3";
 
 const API = "";
 const tokenKey = "epcc_access_token";
@@ -68,67 +68,39 @@ function showToast(message, isError = false) {
   refreshToastTimer = window.setTimeout(() => { toast.hidden = true; }, 4200);
 }
 
-function askConfirmation(title, message, acceptText = "Aceptar") {
-  const modal = document.querySelector("#modal-confirmar");
-  const accept = modal.querySelector('[data-action="aceptar-modal"]');
-  const cancel = modal.querySelector('[data-action="cerrar-modal"]');
-  modal.querySelector("#modal-confirmar-titulo").textContent = title;
-  modal.querySelector("#modal-confirmar-mensaje").textContent = message;
-  accept.textContent = acceptText;
-
+function esperarDialogo(dialogo) {
+  dialogo.returnValue = "";
   return new Promise((resolve) => {
-    const finish = (confirmed) => {
-      modal.hidden = true;
-      accept.removeEventListener("click", onAccept);
-      cancel.removeEventListener("click", onCancel);
-      document.removeEventListener("keydown", onKeyDown);
-      resolve(confirmed);
-    };
-    const onAccept = () => finish(true);
-    const onCancel = () => finish(false);
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") finish(false);
-    };
-    accept.addEventListener("click", onAccept);
-    cancel.addEventListener("click", onCancel);
-    document.addEventListener("keydown", onKeyDown);
-    modal.hidden = false;
-    accept.focus();
+    dialogo.addEventListener("close", () => resolve(dialogo.returnValue), { once: true });
+    dialogo.showModal();
   });
 }
 
-function askReason(title, message, acceptText) {
+async function askConfirmation(title, message, acceptText = "Aceptar") {
+  const modal = document.querySelector("#modal-confirmar");
+  modal.querySelector("#modal-confirmar-titulo").textContent = title;
+  modal.querySelector("#modal-confirmar-mensaje").textContent = message;
+  modal.querySelector('[data-action="aceptar-modal"]').textContent = acceptText;
+  return await esperarDialogo(modal) === "aceptar";
+}
+
+async function askReason(title, message, acceptText = "Aceptar") {
   const modal = document.querySelector("#modal-motivo");
-  const textarea = modal.querySelector("#modal-motivo-texto");
-  const accept = modal.querySelector('[data-action="aceptar-modal"]');
-  const cancel = modal.querySelector('[data-action="cerrar-modal"]');
+  const textarea = modal.querySelector("textarea");
   modal.querySelector("#modal-motivo-titulo").textContent = title;
   modal.querySelector("#modal-motivo-mensaje").textContent = message;
-  accept.textContent = acceptText;
+  modal.querySelector('[data-action="aceptar-modal"]').textContent = acceptText;
   textarea.value = "";
-
-  return new Promise((resolve) => {
-    const finish = (reason) => {
-      modal.hidden = true;
-      accept.removeEventListener("click", onAccept);
-      cancel.removeEventListener("click", onCancel);
-      document.removeEventListener("keydown", onKeyDown);
-      resolve(reason);
-    };
-    const onAccept = () => {
-      if (textarea.value.trim()) finish(textarea.value.trim());
-      else textarea.reportValidity();
-    };
-    const onCancel = () => finish(null);
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") finish(null);
-    };
-    accept.addEventListener("click", onAccept);
-    cancel.addEventListener("click", onCancel);
-    document.addEventListener("keydown", onKeyDown);
-    modal.hidden = false;
-    textarea.focus();
-  });
+  textarea.setCustomValidity("");
+  textarea.oninput = () => textarea.setCustomValidity("");
+  modal.querySelector("form").onsubmit = (evento) => {
+    if (evento.submitter.value === "aceptar" && !textarea.value.trim()) {
+      evento.preventDefault();
+      textarea.setCustomValidity("Escribe un motivo.");
+      textarea.reportValidity();
+    }
+  };
+  return await esperarDialogo(modal) === "aceptar" ? textarea.value.trim() : null;
 }
 
 function errorMessage(payload, fallback) {
@@ -227,7 +199,6 @@ function showLogin(error = "") {
   const message = document.querySelector("#login-error");
   message.textContent = error;
   message.hidden = !error;
-  document.querySelectorAll(".modal").forEach((modal) => { modal.hidden = true; });
   document.querySelectorAll("tbody").forEach((body) => body.replaceChildren());
   modulos.limpiar();
   reportes.limpiar();
@@ -615,12 +586,15 @@ document.querySelector("#person-form").addEventListener("submit", (event) => {
 document.querySelector("#reservation-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  submitJsonForm(form, "/reservations", (data) => ({
-    unit_id: data.get("unit_id"),
-    starts_at: fechaLima(data.get("starts_at")).toISOString(),
-    ends_at: validarIntervalo(data.get("starts_at"), data.get("ends_at")),
-    intended_use: requiredText(data, "intended_use"),
-  }), "Solicitud de reserva enviada.", async () => {
+  submitJsonForm(form, "/reservations", (data) => {
+    if (!data.get("unit_id")) throw new Error("Busca disponibilidad y selecciona una unidad.");
+    return {
+      unit_id: data.get("unit_id"),
+      starts_at: fechaLima(data.get("starts_at")).toISOString(),
+      ends_at: validarIntervalo(data.get("starts_at"), data.get("ends_at")),
+      intended_use: requiredText(data, "intended_use"),
+    };
+  }, "Solicitud de reserva enviada.", async () => {
     limpiarDisponibilidad();
     await loadReservations();
   });
@@ -671,7 +645,7 @@ document.querySelector("#availability-search").addEventListener("click", async (
     fillSelect(unidadReserva, unidades, (unidad) => `${unidad.inventory_code} · ${unidad.item_name}`, "Selecciona un ejemplar");
     estadoDisponibilidad.textContent = unidades.length
       ? `${unidades.length} ${unidades.length === 1 ? "ejemplar disponible" : "ejemplares disponibles"}`
-      : "No hay ejemplares para ese intervalo. Prueba otro horario.";
+      : "No hay ejemplares reservables para esa búsqueda. Revisa el horario, la disponibilidad y la política aplicable.";
   } catch (error) { estadoDisponibilidad.textContent = error.message; }
   finally { boton.disabled = false; }
 });

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#163b35">
   <title>Sistema de Préstamos EPCC</title>
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=3">
   <link rel="stylesheet" href="/reportes.css">
   <link rel="stylesheet" href="/consolidacion.css">
-  <script type="module" src="/app.js?v=2"></script>
+  <script type="module" src="/app.js?v=3"></script>
 </head>
 <body>
 
@@ -105,7 +105,8 @@
         </section>
         <section class="panel">
           <h2>Seguimiento por usuario o ejemplar</h2>
-          <form id="tracking-form" class="forms-grid">
+          <p class="muted" id="tracking-help">Selecciona un usuario o un ejemplar. Las fechas son opcionales.</p>
+          <form id="tracking-form" class="forms-grid" aria-describedby="tracking-help">
             <label>Usuario<select name="person_id"></select></label>
             <label>Ejemplar<select name="unit_id"></select></label>
             <label>Desde (Lima)<input name="starts_at" type="date"></label>
@@ -376,6 +377,7 @@
             <button class="button primary wide-field" type="submit" value="matricula">Registrar matrícula</button>
             <details class="wide-field">
               <summary>Actualizar situación académica</summary>
+              <p class="muted">El sistema muestra la última situación guardada del estudiante. Las matrículas conservan su historial por período.</p>
               <div class="forms-grid">
                 <label>Situación<select name="situacion">
                   <option value="">Selecciona situación</option>
@@ -495,71 +497,74 @@
   </div>
 
   <!-- MODALES -->
-  <div id="modal-confirmar" class="modal" role="dialog" aria-modal="true" hidden>
-    <div class="modal-contenido">
+  <dialog id="modal-confirmar" class="modal" aria-labelledby="modal-confirmar-titulo">
+    <form method="dialog" class="modal-contenido">
       <h2 id="modal-confirmar-titulo">¿Confirmar acción?</h2>
       <p id="modal-confirmar-mensaje"></p>
       <div class="modal-acciones">
-        <button class="button quiet" type="button" data-action="cerrar-modal">Cancelar</button>
-        <button class="button primary" type="button" data-action="aceptar-modal">Aceptar</button>
+        <button class="button quiet" type="submit" value="cancelar" autofocus>Cancelar</button>
+        <button class="button primary" type="submit" value="aceptar" data-action="aceptar-modal">Aceptar</button>
       </div>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
-  <div id="modal-motivo" class="modal" role="dialog" aria-modal="true" hidden>
-    <div class="modal-contenido">
+  <dialog id="modal-motivo" class="modal" aria-labelledby="modal-motivo-titulo">
+    <form method="dialog" class="modal-contenido">
       <h2 id="modal-motivo-titulo">Motivo</h2>
       <p id="modal-motivo-mensaje"></p>
-      <label>Motivo<textarea id="modal-motivo-texto" rows="4" maxlength="1000" required></textarea></label>
+      <label>Motivo<textarea id="modal-motivo-texto" rows="4" maxlength="1000" required autofocus></textarea></label>
       <div class="modal-acciones">
-        <button class="button quiet" type="button" data-action="cerrar-modal">Cancelar</button>
-        <button class="button primary" type="button" data-action="aceptar-modal">Aceptar</button>
+        <button class="button quiet" type="submit" value="cancelar" formnovalidate>Cancelar</button>
+        <button class="button primary" type="submit" value="aceptar" data-action="aceptar-modal">Aceptar</button>
       </div>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
-  <div id="modal-devolver" class="modal" role="dialog" aria-modal="true" aria-labelledby="return-title" hidden>
-    <div class="modal-contenido">
+  <dialog id="modal-devolver" class="modal" aria-labelledby="return-title">
+    <form id="return-form" class="modal-contenido">
       <h2 id="return-title">Registrar devolución</h2>
-      <p>Registra la devolución de lunes a viernes, entre las 09:00 y las 18:00 (hora de Lima).</p>
-      <label>Condición al devolver<textarea id="modal-devolver-condicion" rows="2" minlength="2" maxlength="100" required></textarea></label>
+      <p>La recepción del bien debe haber ocurrido de lunes a viernes, entre las 09:00 y las 18:00 (Lima).</p>
+      <label>Condición al devolver<textarea name="condition" rows="2" minlength="2" maxlength="100" required autofocus></textarea></label>
       <p id="return-accessories" class="muted"></p>
-      <label>Accesorios recibidos<textarea id="modal-devolver-accesorios" rows="2"></textarea></label>
+      <label>Accesorios recibidos<textarea name="accessories" rows="2"></textarea></label>
       <label>Destino de la unidad
-        <select id="modal-devolver-destino" required>
+        <select name="disposition" required>
           <option value="DISPONIBLE">Disponible</option>
           <option value="MANTENIMIENTO">Mantenimiento</option>
           <option value="BAJA">Baja</option>
         </select>
       </label>
+      <label>Fecha y hora efectiva (Lima, opcional)<input name="returned_at" type="datetime-local" aria-describedby="return-time-help"></label>
+      <p id="return-time-help">Si registras una recepción anterior, indica cuándo fue. Si el campo queda vacío, se usa la hora actual.</p>
+      <p id="return-error" role="alert" hidden></p>
       <div class="modal-acciones">
         <button class="button quiet" type="button" data-action="cerrar-modal">Cancelar</button>
-        <button class="button primary" type="button" data-action="aceptar-modal">Registrar devolución</button>
+        <button class="button primary" type="submit">Registrar devolución</button>
       </div>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
-  <div id="modal-detalle" class="modal" role="dialog" aria-modal="true" hidden>
-    <div class="modal-contenido modal-ancho">
-      <h2>Detalle</h2>
+  <dialog id="modal-detalle" class="modal modal-ancho" aria-labelledby="detail-title">
+    <form method="dialog" class="modal-contenido">
+      <h2 id="detail-title">Detalle</h2>
       <div id="modal-detalle-contenido"></div>
       <div class="modal-acciones">
-        <button class="button quiet" type="button" data-action="cerrar-modal">Cerrar</button>
+        <button class="button quiet" type="submit" autofocus>Cerrar</button>
       </div>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
   <dialog id="profile-editor" class="edit-dialog" aria-labelledby="profile-editor-title">
     <h2 id="profile-editor-title">Editar persona</h2>
     <form id="profile-edit-form" class="compact-form">
       <label>Nombres<input name="first_names" required maxlength="100"></label>
       <label>Apellidos<input name="last_names" required maxlength="100"></label>
-      <label>Correo institucional<input name="institutional_email" type="email" required maxlength="150"></label>
+      <label>Correo institucional<input name="institutional_email" type="email" required minlength="5" maxlength="150"></label>
       <button class="button primary" type="submit">Guardar datos</button>
     </form>
     <form id="role-edit-form" class="compact-form">
       <label>Nuevo rol<select name="role"><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
-      <label data-role="ESTUDIANTE">CUI<input name="cui" maxlength="20"></label>
+      <label data-role="ESTUDIANTE">CUI<input name="cui" minlength="4" maxlength="20"></label>
       <label data-role="ESTUDIANTE">Código universitario<input name="student_code" maxlength="20"></label>
       <label data-role="ESTUDIANTE">Programa<input name="program" maxlength="100"></label>
       <label data-role="ESTUDIANTE">Semestre<input name="semester" type="number" min="1" max="10"></label>

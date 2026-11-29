@@ -1,4 +1,4 @@
-import { botonAccion } from "./consolidacion.js";
+import { botonAccion } from "./consolidacion.js?v=3";
 
 export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJsonForm }) {
   const alta = document.querySelector("#sanction-form");
@@ -54,11 +54,15 @@ export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJ
       if (prestamoId) {
         if (!prestamos.some((p) => p.id === prestamoId)) {
           const [prestamo] = await request(`/loans?loan_id=${encodeURIComponent(prestamoId)}`);
-          if (prestamo) alta.elements.prestamo_id.add(new Option(`#${prestamo.id} · ${prestamo.unit_code}`, prestamo.id));
+          if (prestamo) {
+            alta.elements.prestamo_id.add(new Option(`#${prestamo.id} · ${prestamo.unit_code}`, prestamo.id));
+            alta.elements.prestamo_id.disabled = false;
+          }
         }
         alta.elements.prestamo_id.value = prestamoId;
         alta.elements.motivo.focus();
       }
+      alta.querySelector('button[type="submit"]').disabled = alta.elements.prestamo_id.disabled;
       estado.textContent = filas.length ? `${filas.length} sanciones` : "No hay sanciones registradas.";
     } catch (error) { estado.textContent = error.message; }
   }

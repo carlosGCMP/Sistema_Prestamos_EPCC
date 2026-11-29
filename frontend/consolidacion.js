@@ -19,7 +19,9 @@ export function crearGestion({ request, showToast, submitJsonForm, loadPeople, l
   function camposDelRol() {
     for (const campo of rol.querySelectorAll("[data-role]")) {
       campo.hidden = campo.dataset.role !== rol.elements.role.value;
-      campo.querySelector("input").disabled = campo.hidden;
+      const entrada = campo.querySelector("input");
+      entrada.disabled = campo.hidden;
+      entrada.required = !campo.hidden && rol.elements.role.value !== persona?.role;
     }
   }
   rol.elements.role.addEventListener("change", camposDelRol);

@@ -1,4 +1,4 @@
-import { fechaLima } from "./consolidacion.js";
+import { fechaLima } from "./consolidacion.js?v=3";
 
 // Reportes solo consulta datos: no crea ni modifica registros.
 export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabel }) {
@@ -118,6 +118,22 @@ export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabe
   filtro.addEventListener("submit", (evento) => {
     evento.preventDefault();
     const datos = new FormData(filtro);
+    const desde = datos.get("starts_at");
+    const hasta = datos.get("ends_at");
+    const faltaObjetivo = !datos.get("person_id") && !datos.get("unit_id");
+    if (faltaObjetivo || (desde && hasta && hasta < desde)) {
+      consulta = null;
+      tabla.replaceChildren();
+      anterior.disabled = true;
+      siguiente.disabled = true;
+      seguimientoEstado.textContent = faltaObjetivo
+        ? "Selecciona un usuario o un ejemplar antes de consultar."
+        : "Hasta debe ser igual o posterior a Desde.";
+      const campo = faltaObjetivo && !filtro.elements.person_id.disabled ? "person_id"
+        : faltaObjetivo ? "unit_id" : "ends_at";
+      filtro.elements[campo].focus();
+      return;
+    }
     consulta = new URLSearchParams();
     for (const campo of ["person_id", "unit_id", "starts_at", "ends_at"]) {
       const valor = datos.get(campo);
