@@ -373,6 +373,33 @@ def test_advertencia_no_bloquea_y_solo_el_titular_puede_apelar(
     assert client.get("/sanctions", headers=alumno).json()[0]["estado"] == "APELADA"
 
 
+def test_reserva_vencida_sin_revision_puede_rechazarse(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flujo = flujo_basico
+    creada = client.post(
+        "/reservations", headers=auth(flujo, "estudiante"), json=datos_reserva(flujo)
+    )
+    assert creada.status_code == 201, creada.text
+    ruta = f"/reservations/{creada.json()['id']}/decision"
+
+    monkeypatch.setattr(reservas, "ahora", lambda: LUNES)
+    monkeypatch.setattr(reportes, "ahora", lambda: LUNES)
+    admin = auth(flujo)
+    confirmada = client.post(ruta, headers=admin, json={"confirm": True})
+    assert confirmada.status_code == 409
+    resumen = client.get("/reports/summary", headers=admin).json()
+    assert resumen["reservas_por_estado"] == {"PENDIENTE": 1}
+    assert resumen["reservas_por_fase"] == {"SIN_REVISION": 1}
+
+    rechazada = client.post(
+        ruta, headers=admin, json={"confirm": False, "reason": "Turno sin revisión oportuna"}
+    )
+    assert rechazada.status_code == 200, rechazada.text
+    assert rechazada.json()["state"] == "RECHAZADA"
+    assert rechazada.json()["decision_reason"] == "Turno sin revisión oportuna"
+
+
 def test_reportes_distingue_reserva_sin_entrega(
     client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

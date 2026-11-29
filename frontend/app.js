@@ -1,6 +1,6 @@
 import { botonAccion, crearGestion, fechaLima } from "./consolidacion.js";
 import { crearSanciones } from "./sanciones.js";
-import { crearReportes } from "./reportes.js";
+import { crearReportes } from "./reportes.js?v=2";
 import { crearModulos } from "./modulos.js";
 
 const API = "";
@@ -14,7 +14,7 @@ const roleNames = {
 };
 const stateNames = {
   SIN_ENTREGA: "Terminada sin entrega",
-  SIN_REVISION: "Inicio pasado sin revisar",
+  SIN_REVISION: "Vencida sin revisión",
   POR_INICIAR: "Confirmada · Por iniciar",
   EN_CURSO: "Confirmada · En curso",
   DISPONIBLE: "Disponible",
@@ -357,16 +357,22 @@ async function loadReservations() {
     const instante = Date.now();
     const inicio = Date.parse(reservation.starts_at);
     const fin = Date.parse(reservation.ends_at);
-    addBadge(makeCell(row, ""), reservation.operational_state || reservation.state);
-    makeCell(row, reservation.decision_reason);
+    const fase = reservation.operational_state || reservation.state;
+    const vencidaSinRevision = fase === "SIN_REVISION";
+    const titular = reservation.applicant_id === currentPerson.applicant_id;
+    const puedeRechazar = isAdmin() && reservation.state === "PENDIENTE" && !titular;
+    addBadge(makeCell(row, ""), fase);
+    makeCell(row, reservation.decision_reason || (vencidaSinRevision ? "Llegó la hora de inicio sin confirmación." : null));
     const actions = document.createElement("td");
-    if (isAdmin() && reservation.state === "PENDIENTE" && inicio > instante && reservation.applicant_id !== currentPerson.applicant_id) {
+    if (puedeRechazar && !vencidaSinRevision && inicio > instante) {
       const accept = document.createElement("button");
       accept.className = "button small primary";
       accept.type = "button";
       accept.textContent = "Confirmar";
       accept.addEventListener("click", () => decideReservation(reservation.id, true));
       actions.append(accept, document.createTextNode(" "));
+    }
+    if (puedeRechazar) {
       const reject = document.createElement("button");
       reject.className = "button small danger";
       reject.type = "button";
@@ -374,13 +380,23 @@ async function loadReservations() {
       reject.addEventListener("click", () => decideReservation(reservation.id, false));
       actions.append(reject, document.createTextNode(" "));
     }
-    if (["PENDIENTE", "CONFIRMADA"].includes(reservation.state) && (isAdmin() || new Date(reservation.starts_at) > new Date())) {
+    if (["PENDIENTE", "CONFIRMADA"].includes(reservation.state) &&
+      (isAdmin() || inicio > instante) && !(vencidaSinRevision && puedeRechazar)) {
       const cancel = document.createElement("button");
       cancel.className = "button small quiet";
       cancel.type = "button";
       cancel.textContent = "Cancelar";
       cancel.addEventListener("click", () => cancelReservation(reservation.id));
       actions.append(cancel);
+    }
+    if (vencidaSinRevision && titular && ["ESTUDIANTE", "DOCENTE"].includes(currentPerson.role)) {
+      actions.append(botonAccion("Solicitar otro horario", () => {
+        formularioReserva.reset();
+        formularioReserva.elements.search.value = reservation.unit_code;
+        formularioReserva.elements.intended_use.value = reservation.intended_use;
+        limpiarDisponibilidad();
+        formularioReserva.elements.starts_at.focus();
+      }));
     }
     if (isAdmin() && reservation.state === "CONFIRMADA" && inicio <= instante && instante < fin) {
       actions.append(botonAccion("Registrar entrega", async () => {

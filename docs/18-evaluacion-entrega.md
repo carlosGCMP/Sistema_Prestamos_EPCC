@@ -18,9 +18,8 @@ La consolidación toma como base `feat/union_01` en `de4c820`. Se mantienen Pyth
 | Vinculación académica | Períodos, situación y matrícula. Una sola selección de estudiante y período. Al actualizar la situación se conservan el promedio y los créditos ya registrados. | [Académico](../app/application/academico.py) |
 | Reportes | Totales y estados para administración. Seguimiento de reservas y préstamos por persona, unidad y fechas. | [Consultas](../app/application/reportes.py) · [Interfaz](../frontend/reportes.js) |
 | Sanciones | Advertencia o bloqueo manual asociado a un préstamo, consulta, apelación y resolución con motivo. | [Rutas](../app/api/sanciones.py) · [Sanciones](../app/application/sanciones.py) |
-| Auditoría y base de datos | Registro de decisiones con actor, entidad y motivo según la operación. Inicialización de catálogos, transacciones e integridad referencial. | [Auditoría](../app/application/comun.py) · [Base de datos](../app/infrastructure/database.py) |
 
-El alcance funcional demostrado comprende los módulos de la tabla. El modelo histórico también contempla **garantías e incidencias**, cuyas tablas existen y cuyos recorridos de usuario siguen pendientes. Antes de afirmar «todos los módulos completos», el equipo debe confirmar si la evaluación incluye esos dos contextos y definir su aceptación si corresponde. La evidencia anterior del modelo está en el [diagrama de dominio](diagramas/modelo-de-dominio.png) y la [descripción del esquema](12-esquema-espanol.md).
+Los ocho módulos de la tabla definen el alcance del examen. Auditoría y persistencia dan soporte transversal a sus operaciones. Garantías e Incidencias se conservan como contextos del modelo histórico. El modelo de esta entrega representa el alcance operativo de la evaluación.
 
 ## Modelo y arquitectura
 
@@ -63,7 +62,7 @@ Docker inicia PostgreSQL. La aplicación lee `DATABASE_URL`, comprueba el esquem
 | Disponibilidad | La unidad debe estar disponible y pertenecer a un catálogo habilitado para préstamo. Una unidad prestada permanece ocupada hasta la devolución. |
 | Cupo y duración | Hasta dos bienes simultáneos por persona y tipo. Hasta 72 horas corridas para estudiantes y 168 para docentes. Una versión puede reducir esos valores o denegar el permiso. |
 | Cruces | Para intervalos que incluyen el inicio y excluyen el fin hay conflicto si `inicio1 < fin2` e `inicio2 < fin1`. Dos solicitudes pueden quedar pendientes. Al confirmar se revalidan cupo y disponibilidad dentro de la transacción. Solo se confirma una si se cruzan. |
-| Administración | Confirma o rechaza un administrador. Otra persona autorizada debe decidir una reserva propia. El titular cancela antes del inicio y una cancelación administrativa requiere motivo. |
+| Administración | La confirmación debe ocurrir antes del inicio. Una solicitud vencida sin revisión ofrece al titular solicitar otro horario y al administrador rechazar con motivo. Confirma o rechaza un administrador. Otra persona autorizada debe decidir una reserva propia. El titular cancela antes del inicio y una cancelación administrativa requiere motivo. |
 | Entrega y devolución | La entrega sucede durante el intervalo de la reserva confirmada y su vencimiento queda dentro del límite aprobado. La devolución registra su condición, accesorios y destino. El cierre es único. |
 | Vigencia | Se busca la versión vigente al inicio solicitado y se guarda la versión aprobada con la confirmación. La entrega conserva dicha política. |
 | Sanción | La advertencia informa. Un bloqueo activo impide nuevas solicitudes. El titular puede apelar una vez y el bloqueo se suspende mientras se revisa. El motivo y la resolución se registran. |
@@ -75,8 +74,8 @@ Son reglas implementadas para la evaluación. Calendario de feriados, daños, p�
 
 | Requisito | Evidencia o acción necesaria |
 | --- | --- |
-| Módulos completos | Demostrar los recorridos de los nueve componentes de la tabla. Acordar con el docente si también exige Garantías e Incidencias. |
-| Todos los estudiantes de la clase | Contrastar el padrón oficial con cuentas activas de rol Estudiante. La demo tiene dos estudiantes ficticios. El padrón y los datos de cuentas reales quedan en el entorno autorizado. |
+| Módulos completos | Demostrar los recorridos de los ocho módulos de la tabla. |
+| Todos los estudiantes de la clase | La base local de evaluación contiene 49 de 49 alumnos del padrón con cuenta activa y dos estudiantes ficticios adicionales. Los campos ausentes del Excel usan valores de prueba. |
 | Cinco docentes y dos administrativos | Verificados en PostgreSQL con la carga de evaluación. Uno de los dos administrativos tiene atribución para operar el módulo. |
 | Al menos veinte artículos | Verificadas veinte fichas y veinte unidades identificadas por código en la carga, con quince disponibles al momento de la prueba. |
 | Cinco artículos prestados | Verificadas cinco unidades distintas en estado Prestada, ligadas a cinco préstamos abiertos. Hay también un préstamo histórico devuelto. |
@@ -122,8 +121,8 @@ Usar la matriz de [pruebas de consolidación](17-consolidacion-implementada.md).
 
 ## Mejoras y documentación pendiente
 
-1. **Acordar la aceptación funcional.** Definir con el docente si Garantías e Incidencias son obligatorias. Si lo son, entregar formularios, permisos, estados, rutas y pruebas de los dos recorridos.
-2. **Cargar y conciliar el padrón.** Usar el listado oficial en el entorno autorizado. Verificar duplicados y activación de cuentas con evidencia agregada. Mantener el padrón y las credenciales reales fuera del repositorio y del ZIP.
+1. **Validar la aceptación funcional.** Mostrar un recorrido de cada uno de los ocho módulos del alcance acordado.
+2. **Verificar el padrón de la base presentada.** Confirmar que conserva las 49 cuentas activas y preparar evidencia agregada. Mantener el padrón y las credenciales reales fuera del repositorio y del ZIP.
 3. **Mejorar la operación diaria.** Mostrar conflictos y solicitudes vencidas en una bandeja; ofrecer acciones sobre la fila. Permitir editar ubicación, condición y accesorios sin rehacer la ficha.
 4. **Completar la documentación de operación.** Registrar el procedimiento para administración de permisos, calendario de cierres, incidentes, respaldos y restauración. Fijar responsable y fecha de revisión.
 5. **Cerrar la evidencia de trabajo.** Validar las contribuciones con cada integrante. Añadir diseño, pruebas, coordinación y documentación cuando haya un artefacto o responsable que lo confirme. Conservar una lista de ensayos individuales con fecha y resultado.

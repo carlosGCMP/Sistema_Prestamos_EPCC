@@ -18,7 +18,7 @@ export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabe
     RECHAZADA: "Rechazada", CANCELADA: "Cancelada", ATENDIDA: "Atendida",
     VENCIDA: "Vencida", ACTIVO: "Activo", VENCIDO: "Vencido",
     POR_INICIAR: "Por iniciar", EN_CURSO: "En curso", SIN_ENTREGA: "Terminada sin entrega",
-    SIN_REVISION: "Inicio pasado sin revisar",
+    SIN_REVISION: "Vencida sin revisión",
     DEVUELTO: "Devuelto", CERRADO_POR_PERDIDA: "Cerrado por pérdida",
   };
 

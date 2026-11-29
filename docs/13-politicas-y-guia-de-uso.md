@@ -60,6 +60,11 @@ Solo un administrador puede confirmar o rechazar. **No puede confirmar una reser
 propia**, aunque su rol personal sea docente. El rechazo requiere un motivo.
 La confirmación debe hacerse antes de que empiece la reserva.
 
+Si la hora llega sin confirmación, Reservas y Reportes muestran **Vencida sin
+revisión**. La solicitud conserva su estado pendiente en el historial. El titular
+puede iniciar una nueva solicitud para el mismo bien y el administrador puede
+rechazar la anterior con motivo.
+
 ### 7. Quién cancela
 
 El solicitante cancela sus reservas pendientes o confirmadas **antes del inicio**.
