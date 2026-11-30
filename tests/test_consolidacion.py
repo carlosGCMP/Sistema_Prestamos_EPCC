@@ -7,8 +7,10 @@ from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.application import catalogo, prestamos, reportes, reservas, usuarios
+from app.application import catalogo, consultas_prestamos, prestamos, reportes, reservas, usuarios
+from app.infrastructure.models import StudentProfile
 
 LUNES = datetime(2026, 11, 23, 14, tzinfo=UTC)
 
@@ -185,6 +187,7 @@ def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
         },
     )
     assert duplicada.status_code == 409
+    assert "código de inventario ya está registrado" in duplicada.json()["detail"]
     assert len(client.get("/inventory/items", headers=admin).json()) == cantidad
     ficha = client.post(
         "/inventory/items",
@@ -241,6 +244,21 @@ def test_politica_aplicable_y_resumen_academico_validan_identidad(
         "/academic/records", headers=admin, json={**registro, "situacion": "SUSPENDIDO"}
     )
     assert suspendido.status_code == 200, suspendido.text
+    anterior = client.post(
+        "/academic/terms",
+        headers=admin,
+        json={
+            "nombre_semestre": "2026-I",
+            "fecha_inicio": "2026-03-01",
+            "fecha_fin": "2026-07-31",
+        },
+    )
+    assert anterior.status_code == 201, anterior.text
+    cambio_anterior = client.post(
+        "/academic/records", headers=admin, json={**registro, "periodo": "2026-I"}
+    )
+    assert cambio_anterior.status_code == 409, cambio_anterior.text
+    assert "2026-II" in cambio_anterior.json()["detail"]
     # El resumen académico es informativo. Las reglas de reserva siguen usando el rol.
     assert (
         client.post("/reservations", headers=alumno, json=datos_reserva(flujo)).status_code == 201
@@ -266,6 +284,10 @@ def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
     alumno = auth(flujo, "estudiante")
     unidad = registrar_otra_unidad(client, flujo)
     prestamo = entregar(client, flujo, monkeypatch)
+    nueva = datos_reserva(flujo, unidad)
+    pendiente = client.post("/reservations", headers=alumno, json=nueva)
+    assert pendiente.status_code == 201, pendiente.text
+    decision = f"/reservations/{pendiente.json()['id']}/decision"
     datos = {
         "prestamo_id": prestamo,
         "tipo": "BLOQUEO_RESERVAS",
@@ -279,8 +301,9 @@ def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
     lista = client.get("/sanctions", headers=alumno)
     assert lista.status_code == 200, lista.text
     assert lista.json()[0]["estado"] == "ACTIVA"
-    nueva = datos_reserva(flujo, unidad)
     assert client.post("/reservations", headers=alumno, json=nueva).status_code == 403
+    confirmar = client.post(decision, headers=admin, json={"confirm": True})
+    assert confirmar.status_code == 409 and "bloqueo" in confirmar.json()["detail"]
     assert (
         client.post(
             f"/sanctions/{ident}/appeal",
@@ -293,6 +316,7 @@ def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
     )
     assert client.get("/sanctions", headers=alumno).json()[0]["estado"] == "APELADA"
     assert client.post("/reservations", headers=alumno, json=nueva).status_code == 201
+    assert client.post(decision, headers=admin, json={"confirm": True}).status_code == 200
     assert (
         client.post(
             f"/sanctions/{ident}/decision",
@@ -305,6 +329,14 @@ def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
         == 204
     )
     assert client.post("/reservations", headers=alumno, json=nueva).status_code == 403
+    monkeypatch.setattr(consultas_prestamos, "ahora", lambda: LUNES + timedelta(hours=4))
+    vista = client.get(
+        "/loans/overview",
+        headers=alumno,
+        params={"filter_by": "VENCIDO", "limit": 1, "page": 2},
+    )
+    assert vista.status_code == 200, vista.text
+    assert vista.json() == {"loans": [], "total": 1, "open_count": 1, "overdue_count": 1}
     devolucion = f"/loans/{prestamo}/return"
     assert client.post(devolucion, headers=admin, json={"condition": "a" * 101}).status_code == 422
     assert client.post(devolucion, headers=admin, json={"condition": "a" * 100}).status_code == 200
@@ -371,6 +403,67 @@ def test_advertencia_no_bloquea_y_solo_el_titular_puede_apelar(
     assert client.post(enlace, headers=alumno, json={"motivo": "Revisión"}).status_code == 204
     assert client.post(enlace, headers=alumno, json={"motivo": "Repetida"}).status_code == 409
     assert client.get("/sanctions", headers=alumno).json()[0]["estado"] == "APELADA"
+
+
+@pytest.mark.parametrize("codigo", [None, "ALT-001"])
+def test_registro_estudiantil_con_cui_y_codigo_alternativo_opcional(
+    client: TestClient,
+    flujo_basico: dict[str, str],
+    session_factory: sessionmaker[Session],
+    codigo: str | None,
+) -> None:
+    alta = client.post(
+        "/people",
+        headers=auth(flujo_basico),
+        json={
+            "cui": " 20268888 ",
+            "student_code": codigo,
+            "document_type": "DNI",
+            "document_number": "77889900",
+            "first_names": "Estudiante",
+            "last_names": "Prueba",
+            "institutional_email": "registro@example.test",
+            "role": "ESTUDIANTE",
+            "program": "Ciencia de la Computación",
+            "semester": 8,
+            "school_affiliation": "EPCC",
+            "start_date": "2026-01-01",
+            "username": "registro",
+            "password": "clave-estudiantil-prueba",
+        },
+    )
+    assert alta.status_code == 201, alta.text
+    assert alta.json()["cui"] == "20268888"
+    with session_factory() as sesion:
+        perfil = sesion.get(StudentProfile, int(alta.json()["applicant_id"]))
+        assert perfil is not None and perfil.university_code == (codigo or "20268888")
+
+
+def test_baja_resuelve_la_reserva_en_curso_sin_entrega(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = auth(flujo_basico)
+    alumno = auth(flujo_basico, "estudiante")
+    solicitud = client.post("/reservations", headers=alumno, json=datos_reserva(flujo_basico))
+    assert solicitud.status_code == 201, solicitud.text
+    ident = solicitud.json()["id"]
+    assert (
+        client.post(
+            f"/reservations/{ident}/decision", headers=admin, json={"confirm": True}
+        ).status_code
+        == 200
+    )
+    monkeypatch.setattr(usuarios, "ahora", lambda: LUNES + timedelta(minutes=1))
+    baja = client.post(f"/people/{flujo_basico['persona']}/deactivate", headers=admin)
+    assert baja.status_code == 200, baja.text
+    fila = client.get("/reservations", headers=admin).json()[0]
+    assert fila["state"] == "CANCELADA" and fila["decision_reason"] == "Cuenta desactivada"
+    estado = client.patch(
+        f"/inventory/units/{flujo_basico['unidad']}/state",
+        headers=admin,
+        json={"state": "MANTENIMIENTO", "reason": "Revisión técnica"},
+    )
+    assert estado.status_code == 200, estado.text
 
 
 def test_reserva_vencida_sin_revision_puede_rechazarse(

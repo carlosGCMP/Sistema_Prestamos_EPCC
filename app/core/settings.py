@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     database_wait_seconds: int = Field(default=30, ge=1, le=300)
     jwt_secret: SecretStr = Field(default=SecretStr(CLAVE_JWT_DESARROLLO))
     access_token_minutes: int = 30
+    reservation_lead_minutes: int = Field(default=15, ge=1, le=180)
 
 
 @lru_cache

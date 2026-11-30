@@ -103,7 +103,7 @@ def test_entregar_un_nuevo_prestamo_se_refleja_en_reportes(
     antes = client.get("/reports/summary", headers=admin).json()
     inicio = datetime(2026, 11, 23, 14, tzinfo=UTC)  # Lunes, 09:00 en Lima.
     fin = inicio + timedelta(hours=2)
-    monkeypatch.setattr(reservas, "ahora", lambda: inicio - timedelta(minutes=5))
+    monkeypatch.setattr(reservas, "ahora", lambda: inicio - timedelta(minutes=15))
     reserva = client.post(
         "/reservations",
         headers=estudiante,

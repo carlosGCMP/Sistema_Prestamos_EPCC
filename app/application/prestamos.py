@@ -189,16 +189,20 @@ def devolver(
     return prestamo
 
 
-def salida_prestamo(sesion: Session, prestamo: Loan) -> LoanOut:
+def salida_prestamo(
+    sesion: Session, prestamo: Loan, *, instante: datetime | None = None
+) -> LoanOut:
     solicitante = sesion.get(Solicitante, prestamo.applicant_id)
     persona = sesion.get(Person, solicitante.person_id) if solicitante else None
     administrador = sesion.get(Administrador, prestamo.administrator_id)
     cuenta = sesion.get(Account, administrador.account_id) if administrador else None
     unidad = sesion.get(PhysicalUnit, prestamo.unit_id)
     abierta = prestamo.state in (LoanState.ACTIVE, LoanState.OVERDUE)
-    referencia = ahora() if abierta else (prestamo.returned_at or prestamo.due_at)
+    referencia = (instante or ahora()) if abierta else (prestamo.returned_at or prestamo.due_at)
     retraso = max(0, int((referencia - prestamo.due_at).total_seconds() // 60))
-    estado = LoanState.OVERDUE if abierta and referencia > prestamo.due_at else prestamo.state
+    estado = prestamo.state
+    if abierta:
+        estado = LoanState.OVERDUE if referencia > prestamo.due_at else LoanState.ACTIVE
     return LoanOut(
         id=prestamo.id,
         applicant_id=prestamo.applicant_id,

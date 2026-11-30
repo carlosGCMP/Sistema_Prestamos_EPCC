@@ -54,7 +54,7 @@ def create_person(session: Session, data: PersonCreate, actor: Person | None) ->
             StudentProfile(
                 person_id=person.id,
                 applicant_id=person.applicant.id,
-                university_code=data.student_code,
+                university_code=data.student_code or data.cui,
                 program=data.program,
                 semester=data.semester,
             )
@@ -115,7 +115,7 @@ def deactivate_account(session: Session, person_id: int, actor: Person) -> Perso
             raise UseCaseError(409, "Debe quedar al menos un administrador activo")
     if not person.active:
         return person
-    _cancelar_futuras(session, person, actor, "Cuenta desactivada")
+    _cancelar_reservas_abiertas(session, person, actor, "Cuenta desactivada")
     person.state = PersonState.INACTIVE
     if person.account:
         person.account.active = False
@@ -124,14 +124,16 @@ def deactivate_account(session: Session, person_id: int, actor: Person) -> Perso
     return person
 
 
-def _cancelar_futuras(session: Session, person: Person, actor: Person, motivo: str) -> None:
+def _cancelar_reservas_abiertas(
+    session: Session, person: Person, actor: Person, motivo: str
+) -> None:
     if person.applicant is None:
         return
     ids = session.scalars(
         select(Reservation.id)
         .where(
             Reservation.applicant_id == person.applicant.id,
-            Reservation.starts_at > ahora(),
+            Reservation.ends_at > ahora(),
             Reservation.state.in_((ReservationState.PENDING, ReservationState.CONFIRMED)),
         )
         .order_by(Reservation.id)
@@ -162,16 +164,18 @@ def cambiar_rol(session: Session, person_id: int, datos: RoleChange, actor: Pers
         raise UseCaseError(409, "El cambio requiere una persona con cuenta y solicitante activos")
     solicitante_id = person.applicant.id
     if datos.role == Role.STUDENT:
-        if not (datos.cui or person.cui) or not (
-            datos.student_code and datos.program and datos.semester
-        ):
-            raise UseCaseError(422, "Indica CUI, código, programa y semestre del estudiante")
-        person.cui = datos.cui or person.cui
+        cui_anterior = person.cui
+        cui = datos.cui or cui_anterior
+        if not cui or not (datos.program and datos.semester):
+            raise UseCaseError(422, "Indica CUI, programa y semestre del estudiante")
+        person.cui = cui
         estudiante = session.get(StudentProfile, solicitante_id)
         if estudiante is None:
             estudiante = StudentProfile(person_id=person.id, applicant_id=solicitante_id)
             session.add(estudiante)
-        estudiante.university_code = datos.student_code
+        codigo_anterior = estudiante.university_code
+        codigo_alternativo = codigo_anterior if codigo_anterior != cui_anterior else None
+        estudiante.university_code = datos.student_code or codigo_alternativo or cui
         estudiante.program = datos.program
         estudiante.semester = datos.semester
     elif datos.role == Role.TEACHER:
@@ -199,7 +203,9 @@ def cambiar_rol(session: Session, person_id: int, datos: RoleChange, actor: Pers
             )
     anterior = person.role.value
     if datos.role == Role.ADMINISTRATIVE:
-        _cancelar_futuras(session, person, actor, "Cambio a un rol que no admite reservas")
+        _cancelar_reservas_abiertas(
+            session, person, actor, "Cambio a un rol que no admite reservas"
+        )
     person.role = datos.role
     person.account.session_version += 1
     audit(

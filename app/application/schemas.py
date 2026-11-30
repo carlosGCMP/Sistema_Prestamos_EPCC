@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator, model_validator
 
 from app.core.reglas import DIAS_POR_ROL, MAXIMO_BIENES
 from app.infrastructure.models import (
@@ -63,6 +63,11 @@ class PersonCreate(BaseModel):
     department: str = Field(default="EPCC", min_length=1, max_length=100)
     position: str = Field(default="Personal EPCC", min_length=1, max_length=100)
 
+    @field_validator("cui", "student_code", mode="before")
+    @classmethod
+    def limpiar_codigo(cls, valor: Any) -> Any:
+        return (valor.strip() or None) if isinstance(valor, str) else valor
+
     @model_validator(mode="after")
     def validate_credentials_and_profile(self) -> "PersonCreate":
         if not (self.first_names and self.last_names) and not self.full_name:
@@ -77,8 +82,8 @@ class PersonCreate(BaseModel):
             raise ValueError("La fecha de fin debe ser posterior a la fecha de inicio")
         if self.role == Role.STUDENT and not self.cui:
             raise ValueError("El estudiante requiere CUI")
-        if self.role == Role.STUDENT and not all((self.student_code, self.program, self.semester)):
-            raise ValueError("El perfil de estudiante requiere código, programa y semestre")
+        if self.role == Role.STUDENT and not all((self.program, self.semester)):
+            raise ValueError("El perfil de estudiante requiere programa y semestre")
         if self.role == Role.TEACHER and not all((self.teacher_code, self.specialty)):
             raise ValueError("El perfil docente requiere código y especialidad")
         if self.role in (Role.ADMINISTRATIVE, Role.INVENTORY_ADMIN) and (
@@ -201,6 +206,7 @@ class UnitPublicOut(ORMModel):
     id: Id
     item_name: str
     item_card_id: Id
+    category_id: Id
     item_type_id: Id
     inventory_code: str
     location: str
@@ -254,6 +260,17 @@ class PolicyOut(ORMModel):
     valid_until: datetime | None
     active: bool
     status: str
+
+
+class ReservationSlot(BaseModel):
+    starts_at: datetime
+    ends_at: datetime
+
+
+class ReservationTiming(BaseModel):
+    min_advance_minutes: int
+    min_duration_minutes: int
+    earliest_start: datetime
 
 
 class ReservationCreate(BaseModel):
@@ -320,6 +337,13 @@ class LoanOut(ORMModel):
     delivered_accessories: list[str]
     returned_accessories: list[str] | None
     applied_policy: dict[str, Any]
+
+
+class LoanOverview(BaseModel):
+    loans: list[LoanOut]
+    total: int
+    open_count: int
+    overdue_count: int
 
 
 class RenewalOut(ORMModel):

@@ -40,19 +40,23 @@ def guardar_registro(
 ) -> AcademicRecord:
     persona = obtener_estudiante(sesion, datos.persona_id, bloquear=True)
     assert persona.applicant is not None
-    if (
-        sesion.scalar(
-            select(SemestreAcademico.id_semestre).where(
-                SemestreAcademico.nombre_semestre == datos.periodo
-            )
-        )
-        is None
-    ):
+    periodo = sesion.scalar(
+        select(SemestreAcademico).where(SemestreAcademico.nombre_semestre == datos.periodo)
+    )
+    if periodo is None:
         raise UseCaseError(422, "Selecciona un período académico registrado")
     registro = sesion.scalar(select(AcademicRecord).where(AcademicRecord.person_id == persona.id))
     if registro is None:
         registro = AcademicRecord(person_id=persona.id, applicant_id=persona.applicant.id)
         sesion.add(registro)
+    elif registro.term != periodo.nombre_semestre:
+        inicio_guardado = sesion.scalar(
+            select(SemestreAcademico.fecha_inicio).where(
+                SemestreAcademico.nombre_semestre == registro.term
+            )
+        )
+        if inicio_guardado is not None and periodo.fecha_inicio < inicio_guardado:
+            raise UseCaseError(409, f"La situación actual corresponde al período {registro.term}")
     registro.status = datos.situacion
     registro.term = datos.periodo
     campos = datos.model_fields_set

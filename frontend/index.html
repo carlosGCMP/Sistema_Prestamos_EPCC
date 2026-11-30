@@ -7,8 +7,8 @@
   <title>Sistema de Préstamos EPCC</title>
   <link rel="stylesheet" href="/styles.css?v=3">
   <link rel="stylesheet" href="/reportes.css">
-  <link rel="stylesheet" href="/consolidacion.css">
-  <script type="module" src="/app.js?v=3"></script>
+  <link rel="stylesheet" href="/consolidacion.css?v=7">
+  <script type="module" src="/app.js?v=7"></script>
 </head>
 <body>
 
@@ -109,9 +109,17 @@
           <form id="tracking-form" class="forms-grid" aria-describedby="tracking-help">
             <label>Usuario<select name="person_id"></select></label>
             <label>Ejemplar<select name="unit_id"></select></label>
-            <label>Desde (Lima)<input name="starts_at" type="date"></label>
-            <label>Hasta (Lima)<input name="ends_at" type="date"></label>
-            <button class="button primary" type="submit">Consultar seguimiento</button>
+            <details class="wide-field">
+              <summary>Filtrar por fechas</summary>
+              <div class="forms-grid">
+                <label>Desde (Lima)<input name="starts_at" type="date"></label>
+                <label>Hasta (Lima)<input name="ends_at" type="date"></label>
+              </div>
+            </details>
+            <div class="action-row wide-field">
+              <button class="button primary" type="submit">Consultar seguimiento</button>
+              <button class="button quiet" id="tracking-clear" type="button">Limpiar filtros</button>
+            </div>
           </form>
           <p id="tracking-status" role="status"></p>
           <div class="table-wrap"><table aria-label="Historial filtrado">
@@ -127,7 +135,7 @@
           <div><p class="eyebrow">CATÁLOGO E INVENTARIO</p><h1>Inventario</h1></div>
           <button class="button secondary refresh-button" type="button">Actualizar</button>
         </div>
-        <p class="muted">Consulta el estado de cada ejemplar. Para comprobar un horario, ve a Reservas.</p>
+        <p class="muted" id="inventory-reserve-help" hidden>Usa «Reservar» para consultar los horarios de un bien.</p>
         <form id="inventory-filter" class="action-row">
           <label class="filter-field">Buscar bien o código<input id="inventory-search" type="search" maxlength="100"></label>
           <button class="button secondary" type="submit">Buscar bienes</button>
@@ -140,7 +148,7 @@
               <thead><tr>
                 <th>Código</th><th>Bien</th><th>Ubicación</th><th>Condición</th><th>Estado</th>
                 <th class="admin-only">Serie</th>
-                <th class="admin-only">Adquisición</th><th class="admin-only">Acciones</th>
+                <th class="admin-only">Adquisición</th><th id="inventory-actions" hidden>Acciones</th>
               </tr></thead>
               <tbody id="units-table"></tbody>
             </table>
@@ -206,21 +214,25 @@
           <div><p class="eyebrow">SOLICITUDES</p><h1>Reservas</h1></div>
           <button class="button secondary refresh-button" type="button">Actualizar</button>
         </div>
-        <p class="muted">El inicio y fin deben quedar entre las 09:00 y las 18:00, de lunes a viernes (hora de Lima). La solicitud debe confirmarse antes de su inicio.</p>
-        <p id="reservation-policy" class="muted">La política depende de tu rol y del tipo de bien. Límites máximos: 2 unidades del mismo tipo; hasta 3 días para estudiantes y 7 para docentes.</p>
-
         <section class="panel requester-only" id="reservation-create-panel">
-          <div class="panel-heading"><div><h2>Solicitar una reserva</h2><p>Solo para estudiantes y docentes con cuenta activa.</p></div></div>
+          <div class="panel-heading"><div><h2>Solicitar una reserva</h2>
+            <p>Horario de atención de lunes a viernes, 9:00 a. m. a 6:00 p. m. (Lima).</p>
+            <p id="reservation-timing-help"></p>
+          </div></div>
           <form id="reservation-form" class="reservation-form">
-            <label>Desde (Lima)<input name="starts_at" type="datetime-local" required></label>
-            <label>Hasta (Lima)<input name="ends_at" type="datetime-local" required></label>
-            <label>Bien o código (opcional)<input name="search" type="search" maxlength="100"></label>
-            <button class="button secondary" id="availability-search" type="button">Buscar disponibilidad</button>
-            <p id="availability-status" class="wide-field" role="status"></p>
-            <label>Unidad disponible<select name="unit_id" required disabled></select></label>
+            <label>Bien<select name="item_card_id" required disabled></select></label>
+            <label>Tipo de horario<select name="mode"><option value="day">Mismo día</option><option value="range">Varios días u hora exacta</option></select></label>
             <p id="availability-policy" class="wide-field" role="status"></p>
+            <label data-reservation-mode="day">Día de retiro<input name="day" type="date" required></label>
+            <label data-reservation-mode="day">Tiempo de uso<select name="duration"><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="120">2 horas</option><option value="custom">Otra duración</option></select></label>
+            <label id="reservation-custom-duration" hidden>Duración en minutos<input name="custom_minutes" type="number" min="15" max="540" disabled></label>
+            <label class="wide-field" data-reservation-mode="day">Horario de retiro y devolución<select name="slot" required disabled></select></label>
+            <label data-reservation-mode="range" hidden>Retiro (Lima)<input name="starts_at" type="datetime-local" required disabled></label>
+            <label data-reservation-mode="range" hidden>Devolución (Lima)<input name="ends_at" type="datetime-local" required disabled></label>
+            <p id="availability-status" class="wide-field" role="status"></p>
+            <label class="wide-field">Ejemplar<select name="unit_id" required disabled></select></label>
             <label class="wide-field">Uso previsto<input name="intended_use" required minlength="3" maxlength="300"></label>
-            <button class="button primary" type="submit">Enviar solicitud</button>
+            <button class="button primary" type="submit" disabled>Enviar solicitud</button>
           </form>
         </section>
 
@@ -254,9 +266,8 @@
         <section class="panel admin-only" id="loan-create-panel">
           <div class="panel-heading"><div><h2>Registrar nuevo préstamo</h2><p>Selecciona una reserva confirmada para iniciar el préstamo.</p></div></div>
           <form id="loan-form" class="reservation-form">
-            <label>Reserva confirmada<select name="reservation_id" required></select></label>
-            <p class="muted">La entrega debe realizarse dentro de la reserva y del horario de atención: lunes a viernes, 09:00 a 18:00 (Lima).</p>
-            <label>Fecha de devolución esperada<input name="due_date" type="datetime-local" required></label>
+            <label class="wide-field">Reserva confirmada<select name="reservation_id" required></select></label>
+            <p id="loan-due-summary" class="wide-field" role="status"></p>
             <label>Modalidad de uso
               <select name="modalidad_uso" required>
                 <option value="RETIRO">Retiro</option>
@@ -265,8 +276,14 @@
             </label>
             <label>Condición al entregar<input name="condicion_entrega" required minlength="2" maxlength="200" placeholder="Bueno"></label>
             <label class="wide-field">Accesorios entregados (separados por coma)<input name="accesorios_entregados" placeholder="Cargador, estuche"></label>
-            <label class="wide-field">Observaciones<input name="notes" maxlength="300"></label>
-            <button class="button primary" type="submit">Registrar préstamo</button>
+            <details class="wide-field" id="loan-extra">
+              <summary>Adelantar devolución o añadir observaciones</summary>
+              <div class="forms-grid">
+                <label>Devolución prevista (Lima)<input name="due_date" type="datetime-local"></label>
+                <label>Observaciones<input name="notes" maxlength="300"></label>
+              </div>
+            </details>
+            <button class="button primary" type="submit">Registrar entrega</button>
           </form>
         </section>
 
@@ -292,6 +309,11 @@
             </table>
           </div>
           <p id="loans-empty" class="empty-state" hidden>No hay préstamos para mostrar.</p>
+          <div id="loans-pagination" class="action-row" hidden>
+            <button id="loans-prev" class="button secondary" type="button" disabled>Anterior</button>
+            <span id="loans-page" role="status"></span>
+            <button id="loans-next" class="button secondary" type="button" disabled>Siguiente</button>
+          </div>
         </section>
       </section>
 
@@ -304,21 +326,17 @@
         <section class="panel">
           <div class="panel-heading"><div><h2>Registrar persona</h2><p>La atribución administrativa solo puede otorgarse a Docente o Personal administrativo.</p></div></div>
           <form id="person-form" class="forms-grid user-form">
+            <label class="wide-field">Rol base<select name="role" required><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
             <label>Tipo de documento<select name="document_type" required><option>DNI</option><option>CE</option><option>PASAPORTE</option></select></label>
             <label>Número de documento<input name="document_number" required minlength="2" maxlength="20"></label>
             <label>Nombres<input name="first_names" required maxlength="100"></label>
             <label>Apellidos<input name="last_names" required maxlength="100"></label>
             <label>Correo institucional<input name="institutional_email" type="email" required minlength="5" maxlength="150"></label>
-            <label>Rol base<select name="role" required><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
-            <label>Afiliación<input name="school_affiliation" required value="EPCC" maxlength="100"></label>
-            <label>Fecha de inicio<input name="start_date" type="date" required></label>
-            <label>Fecha de fin (opcional)<input name="end_date" type="date"></label>
             <label>Usuario<input name="username" required minlength="3" maxlength="50" autocomplete="off"></label>
             <label>Contraseña temporal<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
 
-            <label class="student-field">CUI (Código Único UNSA)<input name="cui" minlength="4" maxlength="20" required></label>
-            <label class="student-field">Código universitario<input name="student_code" maxlength="20" required></label>
-            <label class="student-field">Programa académico<input name="program" maxlength="100" required></label>
+            <label class="student-field">CUI del estudiante<input name="cui" minlength="4" maxlength="20" required></label>
+            <label class="student-field">Programa académico<input name="program" value="Ciencia de la Computación" maxlength="100" required></label>
             <label class="student-field">Semestre de avance
               <select name="semester" required>
                 <option value="">Selecciona el semestre (1–10)</option>
@@ -329,6 +347,11 @@
                 <option value="9">9.º semestre</option><option value="10">10.º semestre</option>
               </select>
             </label>
+            <details class="student-field wide-field">
+              <summary>Usar otro código universitario</summary>
+              <label>Código universitario alternativo<input name="student_code" maxlength="20"></label>
+              <p class="muted">El sistema usa el CUI como código universitario si este campo queda vacío.</p>
+            </details>
 
             <label class="teacher-field">Código docente<input name="teacher_code" maxlength="20" required></label>
             <label class="teacher-field">Especialidad<input name="specialty" maxlength="120" required></label>
@@ -339,6 +362,15 @@
 
             <label class="admin-attribution-field checkbox-label" hidden><input name="is_admin" type="checkbox"> Otorgar atribución administrativa</label>
 
+            <details class="wide-field">
+              <summary>Editar afiliación o fechas</summary>
+              <div class="forms-grid">
+                <label>Afiliación<input name="school_affiliation" required value="EPCC" maxlength="100"></label>
+                <label>Fecha de inicio<input name="start_date" type="date"></label>
+                <label>Fecha de fin (opcional)<input name="end_date" type="date"></label>
+              </div>
+              <p class="muted">Si el inicio queda vacío, se usa la fecha de hoy en Lima.</p>
+            </details>
             <button class="button primary" type="submit">Crear usuario</button>
           </form>
         </section>
@@ -375,9 +407,11 @@
             <label>Estudiante<select name="persona_id" required></select></label>
             <label>Período<select name="id_semestre" required></select></label>
             <button class="button primary wide-field" type="submit" value="matricula">Registrar matrícula</button>
+            <p class="wide-field" id="academic-enrollment-state" role="status"></p>
             <details class="wide-field">
               <summary>Actualizar situación académica</summary>
               <p class="muted">El sistema muestra la última situación guardada del estudiante. Las matrículas conservan su historial por período.</p>
+              <p id="academic-status-period" role="status"></p>
               <div class="forms-grid">
                 <label>Situación<select name="situacion">
                   <option value="">Selecciona situación</option>
@@ -425,6 +459,7 @@
         <section class="panel admin-only" hidden>
           <h2>Publicar una versión</h2>
           <form id="policy-form" class="forms-grid">
+            <p id="policy-version-context" class="wide-field muted" role="status" hidden></p>
             <label>Tipo de bien<select name="item_type_id" required></select></label>
             <label>Rol<select name="role" required><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option></select></label>
             <label>Unidades simultáneas (máximo 2)<input name="max_units" type="number" min="1" max="2" value="2" required></label>
@@ -446,7 +481,7 @@
         <section class="panel">
           <h2>Consultar política aplicable</h2>
           <form id="policy-lookup" class="forms-grid">
-            <label class="admin-only" hidden>Persona<select name="person_id"></select></label>
+            <label class="admin-only" hidden>Estudiante o docente<select name="person_id"></select></label>
             <label>Tipo de bien<select name="item_type_id" required></select></label>
             <label>Fecha de inicio (Lima)<input name="starts_at" type="datetime-local"></label>
             <button class="button secondary" type="submit">Consultar política</button>
@@ -458,7 +493,10 @@
           <form id="policy-filters" class="forms-grid">
             <label>Tipo<select name="item_type_id"></select></label>
             <label>Rol<select name="role"><option value="">Todos</option><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option></select></label>
-            <label class="checkbox-label"><input name="current" type="checkbox" checked> Solo vigentes</label>
+            <label>Vigencia<select name="status">
+              <option value="VIGENTE">Vigentes</option><option value="PROGRAMADA">Programadas</option>
+              <option value="FINALIZADA">Finalizadas</option><option value="">Todas</option>
+            </select></label>
             <button class="button secondary" type="submit">Filtrar políticas</button>
           </form>
           <div class="table-wrap">
@@ -481,6 +519,7 @@
           <form id="sanction-form" class="forms-grid">
             <label>Préstamo<select name="prestamo_id" required></select></label>
             <label>Tipo<select name="tipo"><option value="ADVERTENCIA">Advertencia</option><option value="BLOQUEO_RESERVAS">Bloqueo de nuevas reservas</option></select></label>
+            <p id="sanction-type-help" class="wide-field muted" role="status"></p>
             <label class="wide-field">Motivo<textarea name="motivo" minlength="5" maxlength="1000" required></textarea></label>
             <button class="button primary" type="submit">Registrar sanción</button>
           </form>
@@ -526,6 +565,7 @@
       <p>La recepción del bien debe haber ocurrido de lunes a viernes, entre las 09:00 y las 18:00 (Lima).</p>
       <label>Condición al devolver<textarea name="condition" rows="2" minlength="2" maxlength="100" required autofocus></textarea></label>
       <p id="return-accessories" class="muted"></p>
+      <button id="return-copy" class="button secondary small" type="button">Copiar datos de entrega</button>
       <label>Accesorios recibidos<textarea name="accessories" rows="2"></textarea></label>
       <label>Destino de la unidad
         <select name="disposition" required>
@@ -534,8 +574,11 @@
           <option value="BAJA">Baja</option>
         </select>
       </label>
-      <label>Fecha y hora efectiva (Lima, opcional)<input name="returned_at" type="datetime-local" aria-describedby="return-time-help"></label>
-      <p id="return-time-help">Si registras una recepción anterior, indica cuándo fue. Si el campo queda vacío, se usa la hora actual.</p>
+      <details id="return-time">
+        <summary>La devolución ocurrió antes</summary>
+        <label>Fecha y hora de recepción (Lima)<input name="returned_at" type="datetime-local" aria-describedby="return-time-help"></label>
+        <p id="return-time-help">Si dejas el campo vacío, se usa la hora actual.</p>
+      </details>
       <p id="return-error" role="alert" hidden></p>
       <div class="modal-acciones">
         <button class="button quiet" type="button" data-action="cerrar-modal">Cancelar</button>
@@ -564,10 +607,14 @@
     </form>
     <form id="role-edit-form" class="compact-form">
       <label>Nuevo rol<select name="role"><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
-      <label data-role="ESTUDIANTE">CUI<input name="cui" minlength="4" maxlength="20"></label>
-      <label data-role="ESTUDIANTE">Código universitario<input name="student_code" maxlength="20"></label>
+      <label data-role="ESTUDIANTE">CUI del estudiante<input name="cui" minlength="4" maxlength="20"></label>
       <label data-role="ESTUDIANTE">Programa<input name="program" maxlength="100"></label>
       <label data-role="ESTUDIANTE">Semestre<input name="semester" type="number" min="1" max="10"></label>
+      <details data-role="ESTUDIANTE">
+        <summary>Usar otro código universitario</summary>
+        <label>Código universitario alternativo<input name="student_code" maxlength="20"></label>
+        <p class="muted">Si se omite, se conserva el código anterior o se usa el CUI para un perfil nuevo.</p>
+      </details>
       <label data-role="DOCENTE">Código docente<input name="teacher_code" maxlength="20"></label>
       <label data-role="DOCENTE">Especialidad<input name="specialty" maxlength="120"></label>
       <label>Motivo del cambio<textarea name="reason" minlength="5" maxlength="300" required></textarea></label>

@@ -1,6 +1,6 @@
-import { botonAccion } from "./consolidacion.js?v=3";
+import { botonAccion, fillSelect, makeCell, showToast } from "./ui.js?v=7";
 
-export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJsonForm }) {
+export function crearSanciones({ request, isAdmin, submitJsonForm }) {
   const alta = document.querySelector("#sanction-form");
   const tabla = document.querySelector("#sanctions-table");
   const estado = document.querySelector("#sanctions-status");
@@ -10,6 +10,14 @@ export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJ
   let apelacion = false;
   const tipos = { ADVERTENCIA: "Advertencia", BLOQUEO_RESERVAS: "Bloqueo de reservas" };
   const opciones = { ratificar: "Ratificar", cumplir: "Marcar cumplida", anular: "Anular" };
+  const ayudas = {
+    ADVERTENCIA: "Deja constancia en el historial de la persona.",
+    BLOQUEO_RESERVAS: "Impide nuevas reservas mientras el bloqueo esté vigente.",
+  };
+  const ayudaTipo = document.querySelector("#sanction-type-help");
+  const actualizarAyuda = () => { ayudaTipo.textContent = ayudas[alta.elements.tipo.value]; };
+  alta.elements.tipo.addEventListener("change", actualizarAyuda);
+  actualizarAyuda();
 
   function abrir(registro, apelar) {
     seleccion = registro;
@@ -19,10 +27,14 @@ export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJ
     document.querySelector("#sanction-context").textContent =
       `${registro.objeto} · ${registro.motivo}${registro.apelacion ? " · Apelación: " + registro.apelacion : ""}`;
     document.querySelector("#sanction-action-label").hidden = apelar;
+    accion.elements.accion.disabled = apelar;
+    accion.elements.accion.required = !apelar;
     const lista = registro.estado === "APELADA" ? ["ratificar", "anular"] : ["cumplir", "anular"];
-    accion.elements.accion.replaceChildren(...lista.map((id) => new Option(opciones[id], id)));
+    accion.elements.accion.replaceChildren(new Option("Selecciona una decisión", ""),
+      ...lista.map((id) => new Option(opciones[id], id)));
     document.querySelector("#sanction-action-message").textContent = "";
     dialogo.showModal();
+    (apelar ? accion.elements.motivo : accion.elements.accion).focus();
   }
 
   async function cargar(prestamoId = null) {
@@ -50,7 +62,7 @@ export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJ
         tabla.append(fila);
       }
       fillSelect(alta.elements.prestamo_id, prestamos,
-        (p) => `#${p.id} · ${p.unit_code} · ${p.applicant_name}`, "Elegir préstamo");
+        (p) => `${p.unit_code} · ${p.applicant_name} · ${p.state.replaceAll("_", " ").toLowerCase()}`, "Elegir préstamo");
       if (prestamoId) {
         if (!prestamos.some((p) => p.id === prestamoId)) {
           const [prestamo] = await request(`/loans?loan_id=${encodeURIComponent(prestamoId)}`);
@@ -69,7 +81,10 @@ export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJ
 
   alta.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    submitJsonForm(alta, "/sanctions", (datos) => Object.fromEntries(datos), "Sanción registrada.", cargar);
+    submitJsonForm(alta, "/sanctions", (datos) => Object.fromEntries(datos), "Sanción registrada.", async () => {
+      actualizarAyuda();
+      await cargar();
+    });
   });
   accion.addEventListener("submit", async (evento) => {
     evento.preventDefault();
@@ -83,9 +98,15 @@ export function crearSanciones({ request, isAdmin, fillSelect, makeCell, submitJ
         method: "POST", body: JSON.stringify(datos),
       });
       dialogo.close();
+      showToast(apelacion ? "Apelación enviada." : "Decisión registrada.");
       await cargar();
     } catch (error) { mensaje.textContent = error.message; }
     finally { boton.disabled = false; }
   });
-  return { cargar, limpiar() { tabla.replaceChildren(); alta.reset(); if (dialogo.open) dialogo.close(); } };
+  return { cargar, limpiar() {
+    tabla.replaceChildren();
+    alta.reset();
+    actualizarAyuda();
+    if (dialogo.open) dialogo.close();
+  } };
 }

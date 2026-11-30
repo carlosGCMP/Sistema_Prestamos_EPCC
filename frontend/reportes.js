@@ -1,7 +1,7 @@
-import { fechaLima } from "./consolidacion.js?v=3";
+import { cantidadTexto, dateLabel, fechaLima, fillSelect, makeCell } from "./ui.js?v=7";
 
 // Reportes solo consulta datos: no crea ni modifica registros.
-export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabel }) {
+export function crearReportes({ request, isAdmin }) {
   const vista = document.querySelector("#reports-view");
   const boton = document.querySelector("#reports-refresh");
   const fecha = document.querySelector("#reports-date");
@@ -79,8 +79,8 @@ export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabe
 
   async function cargarFiltros() {
     const [personas, unidades] = await Promise.all([request("/people?limit=500"), request("/inventory/units?limit=500")]);
-    fillSelect(filtro.elements.person_id, personas, (p) => p.full_name, "Cualquier usuario");
-    fillSelect(filtro.elements.unit_id, unidades, (u) => u.inventory_code, "Cualquier ejemplar");
+    fillSelect(filtro.elements.person_id, personas, (p) => [p.full_name, p.cui].filter(Boolean).join(" · "), "Cualquier usuario");
+    fillSelect(filtro.elements.unit_id, unidades, (u) => `${u.inventory_code} · ${u.item_name}`, "Cualquier ejemplar");
   }
 
   async function seguimiento() {
@@ -104,7 +104,9 @@ export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabe
           tabla.append(fila);
         }
       }
-      seguimientoEstado.textContent = `${datos.total_reservas} reservas · ${datos.total_prestamos} préstamos · página ${pagina}`;
+      seguimientoEstado.textContent = datos.total_reservas || datos.total_prestamos
+        ? `${cantidadTexto(datos.total_reservas, "reserva")} · ${cantidadTexto(datos.total_prestamos, "préstamo")} · página ${pagina}`
+        : "No hay reservas ni préstamos con estos filtros.";
       anterior.disabled = pagina === 1;
       siguiente.disabled = pagina * 20 >= Math.max(datos.total_reservas, datos.total_prestamos);
     } catch (error) {
@@ -156,6 +158,7 @@ export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabe
       await cargarFiltros();
       if (persona || unidad) {
         filtro.reset();
+        filtro.querySelector("details").open = false;
         const control = persona ? filtro.elements.person_id : filtro.elements.unit_id;
         const registro = persona || unidad;
         if (![...control.options].some((opcion) => opcion.value === registro.id)) {
@@ -170,6 +173,27 @@ export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabe
 
   anterior.addEventListener("click", () => { pagina -= 1; seguimiento(); });
   siguiente.addEventListener("click", () => { pagina += 1; seguimiento(); });
+  filtro.addEventListener("change", () => {
+    if (!consulta) return;
+    consulta = null;
+    tabla.replaceChildren();
+    anterior.disabled = true;
+    siguiente.disabled = true;
+    seguimientoEstado.textContent = "Filtros modificados. Pulsa Consultar seguimiento.";
+  });
+
+  function limpiarSeguimiento() {
+    consulta = null;
+    pagina = 1;
+    filtro.reset();
+    filtro.querySelector("details").open = false;
+    tabla.replaceChildren();
+    seguimientoEstado.textContent = "";
+    anterior.disabled = true;
+    siguiente.disabled = true;
+  }
+
+  document.querySelector("#tracking-clear").addEventListener("click", limpiarSeguimiento);
 
   function limpiar() {
     totales.forEach((elemento) => { elemento.textContent = "—"; });
@@ -177,12 +201,7 @@ export function crearReportes({ request, isAdmin, makeCell, fillSelect, dateLabe
     fecha.textContent = "Los datos se consultan al abrir esta sección.";
     error.hidden = true;
     error.textContent = "";
-    consulta = null;
-    filtro.reset();
-    tabla.replaceChildren();
-    seguimientoEstado.textContent = "";
-    anterior.disabled = true;
-    siguiente.disabled = true;
+    limpiarSeguimiento();
   }
 
   boton.addEventListener("click", cargar);

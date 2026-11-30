@@ -1,0 +1,56 @@
+import { showToast } from "./ui.js?v=7";
+
+export function setLoading(button, loading) {
+  if (loading) {
+    button.dataset.previousText = button.textContent;
+    button.textContent = "Procesando…";
+  } else {
+    button.textContent = button.dataset.previousText;
+    delete button.dataset.previousText;
+  }
+  button.disabled = loading;
+}
+
+function mensajeFormulario(formulario, boton) {
+  let mensaje = formulario.querySelector("[data-form-message]");
+  if (mensaje) return mensaje;
+  mensaje = document.createElement("p");
+  mensaje.dataset.formMessage = "";
+  mensaje.className = "wide-field form-message";
+  mensaje.setAttribute("role", "alert");
+  mensaje.tabIndex = -1;
+  mensaje.hidden = true;
+  boton.before(mensaje);
+  formulario.addEventListener("input", () => { mensaje.hidden = true; });
+  formulario.addEventListener("reset", () => { mensaje.hidden = true; });
+  return mensaje;
+}
+
+// Los formularios de alta comparten el envío JSON y conservan los datos ante un error.
+export function crearEnvio(request) {
+  return async function submitJsonForm(formulario, ruta, convertir, confirmacion, refrescar) {
+    const boton = formulario.querySelector('button[type="submit"]');
+    if (boton.disabled) return;
+    const mensaje = mensajeFormulario(formulario, boton);
+    mensaje.hidden = true;
+    setLoading(boton, true);
+    try {
+      const datos = convertir(new FormData(formulario));
+      await request(ruta, { method: "POST", body: JSON.stringify(datos) });
+      formulario.reset();
+    } catch (error) {
+      mensaje.textContent = error.message;
+      mensaje.hidden = false;
+      mensaje.focus();
+      return;
+    } finally {
+      setLoading(boton, false);
+    }
+    try {
+      await refrescar?.();
+      showToast(confirmacion);
+    } catch {
+      showToast(`${confirmacion} Pulsa Actualizar para recargar la vista.`, true);
+    }
+  };
+}

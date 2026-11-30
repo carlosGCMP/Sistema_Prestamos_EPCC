@@ -328,7 +328,7 @@ def test_cancelacion_titular_antes_y_admin_con_motivo(
     flujo_basico: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    inicio = datetime.now(UTC) + timedelta(minutes=5)
+    inicio = datetime.now(UTC) + timedelta(minutes=20)
     reserva = reservar(client, flujo_basico, inicio)
     assert reserva.status_code == 201
     identificador = reserva.json()["id"]
@@ -361,7 +361,7 @@ def test_entrega_devolucion_y_trazabilidad_completas(
     session_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    inicio = datetime.now(UTC) + timedelta(minutes=5)
+    inicio = datetime.now(UTC) + timedelta(minutes=20)
     reserva = reservar(client, flujo_basico, inicio, timedelta(hours=2))
     assert reserva.status_code == 201
     assert confirmar(client, flujo_basico, reserva.json()["id"]).status_code == 200
@@ -526,7 +526,7 @@ def test_validacion_no_devuelve_contrasena(
 def preparar_entrega(
     client: TestClient, flujo: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> tuple[str, datetime]:
-    inicio = datetime.now(UTC) + timedelta(minutes=5)
+    inicio = datetime.now(UTC) + timedelta(minutes=20)
     reserva = reservar(client, flujo, inicio, timedelta(hours=2))
     assert reserva.status_code == 201, reserva.text
     assert confirmar(client, flujo, reserva.json()["id"]).status_code == 200
@@ -661,7 +661,7 @@ def test_entrega_no_puede_extender_el_horario_confirmado(
     flujo_basico: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    inicio = datetime.now(UTC) + timedelta(minutes=5)
+    inicio = datetime.now(UTC) + timedelta(minutes=20)
     reserva = reservar(client, flujo_basico, inicio, timedelta(hours=1))
     assert confirmar(client, flujo_basico, reserva.json()["id"]).status_code == 200
     mover_reloj(monkeypatch, inicio + timedelta(minutes=1))

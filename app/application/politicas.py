@@ -7,9 +7,17 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.application.comun import UseCaseError, ahora, audit, instante_utc, validar_horario_laboral
+from app.application.comun import (
+    ZONA_LIMA,
+    UseCaseError,
+    ahora,
+    audit,
+    instante_utc,
+    validar_horario_laboral,
+)
 from app.application.schemas import PolicyCreate, PolicyOut
-from app.core.reglas import DIAS_POR_ROL, MAXIMO_BIENES
+from app.core.reglas import DIAS_POR_ROL, MAXIMO_BIENES, MINUTOS_MINIMOS_RESERVA
+from app.core.settings import get_settings
 from app.infrastructure.modelos_sql import ReglasDelPrestamo, VersionDeLaPolitica
 from app.infrastructure.models import (
     Bien,
@@ -183,6 +191,40 @@ def validar_acceso(persona: Person) -> None:
         or persona.applicant is None
     ):
         raise UseCaseError(409, "Se requiere una persona y cuenta activas")
+
+
+def politica_anticipacion(instante: datetime) -> tuple[int, datetime]:
+    minutos = get_settings().reservation_lead_minutes
+    minimo = instante + timedelta(minutes=minutos)
+    if minimo.second or minimo.microsecond:
+        minimo = (minimo + timedelta(minutes=1)).replace(second=0, microsecond=0)
+    return minutos, minimo.astimezone(ZONA_LIMA)
+
+
+def validar_intervalo_solicitud(
+    rol: Role, inicio: datetime, fin: datetime, instante: datetime
+) -> tuple[datetime, datetime]:
+    """Valida el horario común a la búsqueda y a una nueva solicitud."""
+    inicio = instante_utc(inicio, "Retiro")
+    fin = instante_utc(fin, "Devolución")
+    minutos, minimo = politica_anticipacion(instante)
+    if inicio < minimo:
+        fecha = minimo.strftime("%d/%m/%Y a las %H:%M")
+        raise UseCaseError(
+            422,
+            f"Solicita con {minutos} minutos de anticipación. "
+            f"Elige un retiro desde {fecha} (Lima), dentro del horario de atención.",
+        )
+    if fin <= inicio:
+        raise UseCaseError(422, "La devolución debe ser posterior al retiro")
+    if fin - inicio < timedelta(minutes=MINUTOS_MINIMOS_RESERVA):
+        raise UseCaseError(422, f"La reserva debe durar al menos {MINUTOS_MINIMOS_RESERVA} minutos")
+    validar_horario_laboral(inicio, "Retiro")
+    validar_horario_laboral(fin, "Devolución")
+    dias = DIAS_POR_ROL[rol.value]
+    if fin - inicio > timedelta(days=dias):
+        raise UseCaseError(422, f"La duración máxima para tu rol es de {dias} días corridos")
+    return inicio, fin
 
 
 def validar_disponibilidad(unidad: PhysicalUnit) -> int:

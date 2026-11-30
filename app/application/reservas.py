@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.application.comun import UseCaseError, ahora, audit
 from app.application.comun import instante_utc as _aware_utc
-from app.application.politicas import validar_acceso, validar_reserva
+from app.application.politicas import validar_acceso, validar_intervalo_solicitud, validar_reserva
 from app.application.sanciones import tiene_bloqueo
 from app.infrastructure.modelos_sql import RegistroDeReserva
 from app.infrastructure.models import (
@@ -29,23 +29,19 @@ def create_reservation(
     ends_at: datetime,
     intended_use: str,
 ) -> Reservation:
-    starts_at = _aware_utc(starts_at, "starts_at")
-    ends_at = _aware_utc(ends_at, "ends_at")
-    if starts_at <= ahora() or ends_at <= starts_at:
-        raise UseCaseError(422, "La reserva debe tener un intervalo futuro válido")
     validar_acceso(applicant)
+    starts_at, ends_at = validar_intervalo_solicitud(applicant.role, starts_at, ends_at, ahora())
     assert applicant.applicant is not None
     applicant = _active_person(session, applicant.applicant.id)
+    assert applicant.applicant is not None
+    if tiene_bloqueo(session, applicant.applicant.id):
+        raise UseCaseError(403, "Tienes un bloqueo de reservas activo. Consulta Mis sanciones.")
     unit = session.get(PhysicalUnit, unit_id)
     if unit is None:
         raise UseCaseError(404, "Unidad física no encontrada")
     # Rol, cuenta, disponibilidad, cruces, cupo y política: validar_reserva los
     # comprueba en un solo lugar (app/application/politicas.py).
     politica = validar_reserva(session, applicant, unit, starts_at, ends_at)
-    assert applicant.applicant is not None  # Garantizado por validar_acceso.
-
-    if tiene_bloqueo(session, applicant.applicant.id):
-        raise UseCaseError(403, "Tienes un bloqueo de reservas activo. Consulta Mis sanciones.")
 
     reservation = Reservation(
         applicant_id=applicant.applicant.id,
@@ -137,6 +133,9 @@ def decide_reservation(
         if starts_at <= ahora():
             raise UseCaseError(409, "La reserva debe confirmarse antes de su inicio")
         assert applicant is not None
+        assert applicant.applicant is not None
+        if tiene_bloqueo(session, applicant.applicant.id):
+            raise UseCaseError(409, "El solicitante tiene un bloqueo de reservas activo")
         # Cruces, disponibilidad, cupo y política: validar_reserva los comprueba
         # en un solo lugar (app/application/politicas.py).
         politica = validar_reserva(

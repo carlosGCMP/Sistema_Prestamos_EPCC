@@ -1,21 +1,35 @@
 """Altas de tipos, categorías, fichas y unidades físicas."""
 
-from datetime import datetime
+from collections.abc import Iterable, Iterator
+from datetime import date, datetime, timedelta
 
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, joinedload
 
 from app.application.comun import (
+    APERTURA,
+    CIERRE,
+    ZONA_LIMA,
     UseCaseError,
     ahora,
     audit,
     bloquear_unidad,
-    instante_utc,
     validar_horario_laboral,
 )
-from app.application.politicas import validar_acceso, validar_reserva
+from app.application.politicas import (
+    politica_anticipacion,
+    validar_acceso,
+    validar_intervalo_solicitud,
+    validar_reserva,
+)
 from app.application.sanciones import tiene_bloqueo
-from app.application.schemas import InventoryRegistration, ItemCreate, UnitCreate, UnitDisposition
+from app.application.schemas import (
+    InventoryRegistration,
+    ItemCreate,
+    ReservationSlot,
+    UnitCreate,
+    UnitDisposition,
+)
 from app.infrastructure.modelos_sql import CaracteristicaDelBien, UbicacionDelBien
 from app.infrastructure.models import (
     Bien,
@@ -98,6 +112,13 @@ def new_unit(session: Session, data: UnitCreate, actor: Person) -> PhysicalUnit:
         raise UseCaseError(404, "Ficha de bien no encontrada o inactiva")
     if session.scalar(select(PhysicalUnit.id).where(PhysicalUnit.item_card_id == item.id)):
         raise UseCaseError(409, "La ficha ya tiene una unidad física; registra una ficha nueva")
+    if (
+        session.scalar(
+            select(PhysicalUnit.id).where(PhysicalUnit.inventory_code == data.inventory_code)
+        )
+        is not None
+    ):
+        raise UseCaseError(409, "Ese código de inventario ya está registrado. Usa otro código.")
     unit = PhysicalUnit(
         item_card_id=item.id,
         inventory_code=data.inventory_code,
@@ -155,25 +176,24 @@ def cambiar_estado(
     return unidad
 
 
-def disponibles(
-    session: Session,
-    actor: Person,
-    inicio: datetime,
-    fin: datetime,
-    texto: str | None,
-) -> list[PhysicalUnit]:
-    inicio = instante_utc(inicio, "Inicio")
-    fin = instante_utc(fin, "Fin")
+def _validar_busqueda(session: Session, actor: Person) -> None:
     validar_acceso(actor)
-    if inicio <= ahora() or fin <= inicio:
-        raise UseCaseError(422, "Selecciona un intervalo futuro válido")
-    validar_horario_laboral(inicio, "Inicio")
-    validar_horario_laboral(fin, "Fin")
     assert actor.applicant is not None
     if tiene_bloqueo(session, actor.applicant.id):
         raise UseCaseError(403, "Tienes un bloqueo de reservas activo. Consulta Mis sanciones.")
+
+
+def _unidades_candidatas(
+    session: Session, texto: str | None, ficha_id: int | None
+) -> Iterator[PhysicalUnit]:
     consulta = (
         select(PhysicalUnit)
+        .options(
+            joinedload(PhysicalUnit.item_card)
+            .joinedload(ItemCard.bien)
+            .joinedload(Bien.category)
+            .joinedload(Category.item_type)
+        )
         .join(ItemCard)
         .join(Bien)
         .where(PhysicalUnit.state == UnitState.AVAILABLE)
@@ -184,15 +204,91 @@ def disponibles(
         consulta = consulta.where(
             or_(PhysicalUnit.inventory_code.ilike(termino), Bien.name.ilike(termino))
         )
-    resultado = []
-    for unidad in session.scalars(consulta).yield_per(50):
+    if ficha_id is not None:
+        ficha = session.get(ItemCard, ficha_id)
+        if ficha is None:
+            raise UseCaseError(404, "Bien no encontrado en el catálogo")
+        consulta = consulta.where(
+            Bien.category_id == ficha.category_id,
+            func.lower(func.trim(Bien.name)) == func.lower(func.trim(ficha.name)),
+        )
+    yield from session.scalars(consulta).yield_per(50)
+
+
+def _unidades_reservables(
+    session: Session,
+    actor: Person,
+    unidades: Iterable[PhysicalUnit],
+    inicio: datetime,
+    fin: datetime,
+    impedimentos: set[tuple[int, str]],
+) -> Iterator[PhysicalUnit]:
+    for unidad in unidades:
         try:
             validar_reserva(session, actor, unidad, inicio, fin)
         except UseCaseError as error:
             if error.status_code >= 500:
                 raise
+            impedimentos.add((error.status_code, error.detail))
             continue
+        yield unidad
+
+
+def _explicar_impedimento(impedimentos: set[tuple[int, str]]) -> None:
+    if len(impedimentos) == 1:
+        codigo, detalle = next(iter(impedimentos))
+        raise UseCaseError(codigo, detalle)
+
+
+def disponibles(
+    session: Session,
+    actor: Person,
+    inicio: datetime,
+    fin: datetime,
+    texto: str | None,
+    ficha_id: int | None = None,
+) -> list[PhysicalUnit]:
+    _validar_busqueda(session, actor)
+    inicio, fin = validar_intervalo_solicitud(actor.role, inicio, fin, ahora())
+    unidades = _unidades_candidatas(session, texto, ficha_id)
+    resultado = []
+    impedimentos: set[tuple[int, str]] = set()
+    for unidad in _unidades_reservables(session, actor, unidades, inicio, fin, impedimentos):
         resultado.append(unidad)
         if len(resultado) == 100:
             break
+    if ficha_id is not None and not resultado:
+        _explicar_impedimento(impedimentos)
+        if not impedimentos:
+            raise UseCaseError(409, "El bien no tiene ejemplares disponibles en inventario")
+    return resultado
+
+
+def horarios_disponibles(
+    session: Session, actor: Person, dia: date, minutos: int, ficha_id: int
+) -> list[ReservationSlot]:
+    _validar_busqueda(session, actor)
+    momento = ahora()
+    _, minimo = politica_anticipacion(momento)
+    if dia < momento.astimezone(ZONA_LIMA).date():
+        raise UseCaseError(422, "Elige hoy o un día posterior en Lima")
+    inicio = datetime.combine(dia, APERTURA, ZONA_LIMA)
+    validar_horario_laboral(inicio, "Día")
+    cierre = datetime.combine(dia, CIERRE, ZONA_LIMA)
+    duracion = timedelta(minutes=minutos)
+    paso = timedelta(minutes=30)
+    unidades = list(_unidades_candidatas(session, None, ficha_id))
+    if not unidades:
+        raise UseCaseError(409, "El bien no tiene ejemplares disponibles en inventario")
+    resultado = []
+    impedimentos: set[tuple[int, str]] = set()
+    while inicio + duracion <= cierre:
+        fin = inicio + duracion
+        if inicio >= minimo and next(
+            _unidades_reservables(session, actor, unidades, inicio, fin, impedimentos), None
+        ):
+            resultado.append(ReservationSlot(starts_at=inicio, ends_at=fin))
+        inicio += paso
+    if not resultado:
+        _explicar_impedimento(impedimentos)
     return resultado

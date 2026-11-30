@@ -125,5 +125,9 @@ class PhysicalUnit(Base):
         return self.item_card.bien.name
 
     @property
+    def category_id(self) -> int:
+        return self.item_card.category_id
+
+    @property
     def item_type_id(self) -> int:
         return self.item_card.bien.category.item_type_id
