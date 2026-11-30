@@ -2,6 +2,8 @@
 
 ## Alcance vigente
 
+- [Funcionamiento completo, frontend, backend y base de datos](22-funcionamiento-completo.md)
+
 - [Evaluación, políticas, evidencia y preparación de la entrega](18-evaluacion-entrega.md)
 - [Consolidación implementada y matriz de pruebas](17-consolidacion-implementada.md)
 - [Reportes: funcionamiento y guía para exposición](15-reportes-y-exposicion.md)

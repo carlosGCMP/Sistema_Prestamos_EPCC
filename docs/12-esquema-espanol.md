@@ -78,8 +78,8 @@ no implican que todos esos módulos estén expuestos por HTTP.
 - Registrar una ficha crea también su `bien` y los nombres de sus características.
 - Registrar una unidad crea su primera entrada en `ubicacion_del_bien`.
 - La API y sus formularios incluyen usuarios, inventario, reservas, políticas,
-  préstamos y vinculación académica manual. Los módulos nuevos reutilizan las
-  tablas actuales sin añadir columnas ni migraciones.
+  préstamos, vinculación académica manual, reportes y sanciones. Los módulos reutilizan
+  las tablas actuales.
 - Publicar una política guarda `politicas_del_prestamo`, `reglas_del_prestamo` y
   `version_de_la_politica` en la misma transacción. Confirmar conserva la versión
   aprobada en auditoría; entregar la copia también en el préstamo.
@@ -88,8 +88,9 @@ no implican que todos esos módulos estén expuestos por HTTP.
   cierra el préstamo y actualiza la unidad.
 - Los períodos, información académica y matrículas se registran manualmente; no
   habilitan conexión institucional ni bloqueos académicos automáticos.
-- Garantías, incidencias, sanciones y prórrogas siguen fuera del alcance operativo.
-  Las siete reglas se explican en [políticas y guía de uso](13-politicas-y-guia-de-uso.md).
+- Sanciones vincula un préstamo a una advertencia o un bloqueo y tiene un flujo de
+  apelación y resolución. Consulta el [alcance operativo de ocho módulos](22-funcionamiento-completo.md)
+  y la [guía de políticas](13-politicas-y-guia-de-uso.md).
 
 ## Verlo en pgAdmin 4
 
