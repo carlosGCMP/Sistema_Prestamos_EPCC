@@ -3,8 +3,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.application.use_cases import UseCaseError, ensure_no_unit_conflict
-from app.infrastructure.models import Reservation, ReservationState
+from app.application.comun import ErrorCasoUso
+from app.application.politicas import asegurar_sin_cruces
+from app.infrastructure.modelos import EstadoReserva, Reserva
 
 
 def test_confirmed_reservations_use_half_open_intervals(
@@ -15,19 +16,19 @@ def test_confirmed_reservations_use_half_open_intervals(
     fin = inicio + timedelta(hours=2)
     with session_factory.begin() as sesion:
         sesion.add(
-            Reservation(
-                applicant_id=int(flujo_basico["solicitante"]),
-                unit_id=int(flujo_basico["unidad"]),
-                starts_at=inicio,
-                ends_at=fin,
-                intended_use="Intervalo semiabierto",
-                state=ReservationState.CONFIRMED,
+            Reserva(
+                solicitante_id=int(flujo_basico["solicitante"]),
+                unidad_id=int(flujo_basico["unidad"]),
+                inicio=inicio,
+                fin=fin,
+                uso_previsto="Intervalo semiabierto",
+                estado=EstadoReserva.CONFIRMADA,
             )
         )
         sesion.flush()
-        ensure_no_unit_conflict(sesion, int(flujo_basico["unidad"]), fin, fin + timedelta(hours=1))
-        with pytest.raises(UseCaseError, match="se cruza"):
-            ensure_no_unit_conflict(
+        asegurar_sin_cruces(sesion, int(flujo_basico["unidad"]), fin, fin + timedelta(hours=1))
+        with pytest.raises(ErrorCasoUso, match="se cruza"):
+            asegurar_sin_cruces(
                 sesion,
                 int(flujo_basico["unidad"]),
                 inicio + timedelta(minutes=30),

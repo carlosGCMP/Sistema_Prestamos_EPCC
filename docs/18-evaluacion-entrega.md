@@ -10,10 +10,10 @@ La consolidación toma como base `feat/union_01` en `de4c820`. Se mantienen Pyth
 
 | Módulo | Qué se puede demostrar | Código principal |
 | --- | --- | --- |
-| Usuarios y acceso | Alta, inicio de sesión, búsqueda, edición, cambio de rol y desactivación. Sesiones revocadas al cambiar el rol y protección del último administrador activo. | [API](../app/api/routes.py) · [Usuarios](../app/application/usuarios.py) |
-| Catálogo e inventario | Tipo y categoría. Alta conjunta de ficha y unidad con nombre, código, categoría y ubicación. Búsqueda por nombre o código, disponibilidad y cambios de estado con motivo. | [Catálogo](../app/application/catalogo.py) · [Formulario](../frontend/consolidacion.js) |
-| Reservas | Buscar por intervalo, solicitar, confirmar, rechazar y cancelar. Estado operativo y motivo visible. Al elegir el ejemplar se muestra su política aplicable. | [Reservas](../app/application/reservas.py) · [Interfaz](../frontend/app.js) |
-| Préstamos | Entrega desde reserva confirmada, consulta, vencimiento, devolución y actualización de la unidad. Historial propio para el solicitante y global para administración. | [Préstamos](../app/application/prestamos.py) · [Rutas](../app/api/modulos.py) |
+| Usuarios y acceso | Alta, inicio de sesión, búsqueda, edición, cambio de rol y desactivación. Sesiones revocadas al cambiar el rol y protección del último administrador activo. | [API](../app/api/usuarios.py) · [Usuarios](../app/application/usuarios.py) |
+| Catálogo e inventario | Tipo y categoría. Alta conjunta de ficha y unidad con nombre, código, categoría y ubicación. Búsqueda por nombre o código, disponibilidad y cambios de estado con motivo. | [Catálogo](../app/application/catalogo.py) · [Formulario](../frontend/inventario.js) |
+| Reservas | Buscar por intervalo, solicitar, confirmar, rechazar y cancelar. Estado operativo y motivo visible. Al elegir el ejemplar se muestra su política aplicable. | [Reservas](../app/application/reservas.py) · [Formulario](../frontend/solicitud-reserva.js) |
+| Préstamos | Entrega desde reserva confirmada, consulta, vencimiento, devolución y actualización de la unidad. Historial propio para el solicitante y global para administración. | [Préstamos](../app/application/prestamos.py) · [Rutas](../app/api/prestamos.py) |
 | Políticas | Versiones por rol y tipo de bien, consulta por persona y fecha, publicación con vigencia opcional y conservación de la versión aprobada. | [Políticas](../app/application/politicas.py) |
 | Vinculación académica | Períodos, situación y matrícula. Una sola selección de estudiante y período. Al actualizar la situación se conservan el promedio y los créditos ya registrados. | [Académico](../app/application/academico.py) |
 | Reportes | Totales y estados para administración. Seguimiento de reservas y préstamos por persona, unidad y fechas. | [Consultas](../app/application/reportes.py) · [Interfaz](../frontend/reportes.js) |

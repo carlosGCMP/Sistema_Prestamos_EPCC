@@ -4,7 +4,6 @@
 
 - [Funcionamiento completo, frontend, backend y base de datos](22-funcionamiento-completo.md)
 
-- [Evaluación, políticas, evidencia y preparación de la entrega](18-evaluacion-entrega.md)
 - [Consolidación implementada y matriz de pruebas](17-consolidacion-implementada.md)
 - [Reportes: funcionamiento y guía para exposición](15-reportes-y-exposicion.md)
 - [Datos demo y entrega en ZIP para Classroom](datos-demo.md)
@@ -37,9 +36,13 @@ ejecutable actual descrito en la guía 13.
 - [Incremento funcional (25 %)](06-incremento-funcional-25-porciento.md)
 - [Contexto del informe del 25 %](07-contexto-para-informe-25-porciento.md)
 - [Demostración manual del 25 %](08-demostracion-manual-25-porciento.md)
+- [Revisión funcional de la rama de consolidación](19-revision-funcional-consolidacion.md)
+- [Verificación de frontend para el examen](21-verificacion-frontend.md)
 
 ## Entregables y decisiones
 
+- [Preparación de la evaluación](18-evaluacion-entrega.md)
+- [Guía de entrega del examen](20-guia-entrega-examen-final.md)
 - [Diagrama del modelo de dominio](diagramas/modelo-de-dominio.png)
 - [Informe del primer examen](informes/informe-primer-examen.pdf)
 - [Decisiones de arquitectura](adr/README.md)

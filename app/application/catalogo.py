@@ -10,223 +10,228 @@ from app.application.comun import (
     APERTURA,
     CIERRE,
     ZONA_LIMA,
-    UseCaseError,
+    ErrorCasoUso,
     ahora,
-    audit,
     bloquear_unidad,
+    registrar_auditoria,
     validar_horario_laboral,
 )
+from app.application.esquemas import (
+    AltaBienInventario,
+    AltaFichaBien,
+    AltaUnidad,
+    CambioEstadoUnidad,
+    TurnoReserva,
+)
 from app.application.politicas import (
+    asegurar_unidad_sin_prestamo,
     politica_anticipacion,
     validar_acceso,
     validar_intervalo_solicitud,
     validar_reserva,
 )
 from app.application.sanciones import tiene_bloqueo
-from app.application.schemas import (
-    InventoryRegistration,
-    ItemCreate,
-    ReservationSlot,
-    UnitCreate,
-    UnitDisposition,
+from app.infrastructure.modelos import (
+    Bien,
+    Categoria,
+    EstadoReserva,
+    EstadoUnidad,
+    FichaBien,
+    Persona,
+    Reserva,
+    TipoBien,
+    UnidadFisica,
 )
 from app.infrastructure.modelos_sql import CaracteristicaDelBien, UbicacionDelBien
-from app.infrastructure.models import (
-    Bien,
-    Category,
-    ItemCard,
-    ItemType,
-    Person,
-    PhysicalUnit,
-    Reservation,
-    ReservationState,
-    UnitState,
-)
 from app.infrastructure.semillas_politicas import crear_predeterminadas
 
 
-def new_category(
-    session: Session, name: str, description: str | None, actor: Person, item_type_id: int
-) -> Category:
-    tipo = session.get(ItemType, item_type_id)
-    if tipo is None or not tipo.active:
-        raise UseCaseError(404, "Tipo de bien no encontrado o inactivo")
-    category = Category(name=name, description=description, item_type_id=tipo.id)
-    session.add(category)
-    session.flush()
-    audit(session, actor, "CATEGORIA_CREADA", "CategoriaDelBien", category.id)
-    return category
+def crear_categoria(
+    sesion: Session, nombre: str, descripcion: str | None, actor: Persona, tipo_bien_id: int
+) -> Categoria:
+    tipo = sesion.get(TipoBien, tipo_bien_id)
+    if tipo is None or not tipo.activo:
+        raise ErrorCasoUso(404, "Tipo de bien no encontrado o inactivo")
+    categoria = Categoria(nombre=nombre, descripcion=descripcion, tipo_bien_id=tipo.id)
+    sesion.add(categoria)
+    sesion.flush()
+    registrar_auditoria(sesion, actor, "CATEGORIA_CREADA", "CategoriaDelBien", categoria.id)
+    return categoria
 
 
-def new_item_type(session: Session, name: str, lendable: bool, actor: Person) -> ItemType:
-    item_type = ItemType(name=name, lendable=lendable)
-    session.add(item_type)
-    session.flush()
-    crear_predeterminadas(session, item_type.id)
-    audit(session, actor, "TIPO_BIEN_CREADO", "TipoDeBien", item_type.id)
-    return item_type
+def crear_tipo_bien(sesion: Session, nombre: str, prestable: bool, actor: Persona) -> TipoBien:
+    tipo_bien = TipoBien(nombre=nombre, prestable=prestable)
+    sesion.add(tipo_bien)
+    sesion.flush()
+    crear_predeterminadas(sesion, tipo_bien.id)
+    registrar_auditoria(sesion, actor, "TIPO_BIEN_CREADO", "TipoDeBien", tipo_bien.id)
+    return tipo_bien
 
 
-def new_item(session: Session, data: ItemCreate, actor: Person) -> ItemCard:
-    categoria = session.scalar(
-        select(Category).where(Category.id == data.category_id).with_for_update()
+def crear_ficha(sesion: Session, datos: AltaFichaBien, actor: Persona) -> FichaBien:
+    categoria = sesion.scalar(
+        select(Categoria).where(Categoria.id == datos.categoria_id).with_for_update()
     )
-    if categoria is None or not categoria.active or not categoria.item_type.active:
-        raise UseCaseError(404, "Categoría o tipo de bien no encontrado o inactivo")
-    if actor.applicant is None:
-        raise UseCaseError(409, "El responsable no tiene un registro de solicitante")
-    item = ItemCard(
+    if categoria is None or not categoria.activo or not categoria.tipo_bien.activo:
+        raise ErrorCasoUso(404, "Categoría o tipo de bien no encontrado o inactivo")
+    if actor.solicitante is None:
+        raise ErrorCasoUso(409, "El responsable no tiene un registro de solicitante")
+    bien = FichaBien(
         bien=Bien(
-            category_id=categoria.id,
-            name=data.name,
-            description=data.description,
-            attributes=data.attributes,
+            categoria_id=categoria.id,
+            nombre=datos.nombre,
+            descripcion=datos.descripcion,
+            caracteristicas=datos.caracteristicas,
         ),
-        applicant_id=actor.applicant.id,
+        solicitante_id=actor.solicitante.id,
     )
     existentes = set(
-        session.scalars(
+        sesion.scalars(
             select(CaracteristicaDelBien.nombre_caracteristica).where(
                 CaracteristicaDelBien.id_categoria == categoria.id
             )
         )
     )
-    for nombre in data.attributes:
+    for nombre in datos.caracteristicas:
         if not nombre.strip() or len(nombre) > 100:
-            raise UseCaseError(
+            raise ErrorCasoUso(
                 422, "El nombre de cada característica debe tener de 1 a 100 caracteres"
             )
         if nombre not in existentes:
-            session.add(
+            sesion.add(
                 CaracteristicaDelBien(id_categoria=categoria.id, nombre_caracteristica=nombre)
             )
-    session.add(item)
-    session.flush()
-    audit(session, actor, "FICHA_BIEN_CREADA", "FichaDeBien", item.id)
-    return item
+    sesion.add(bien)
+    sesion.flush()
+    registrar_auditoria(sesion, actor, "FICHA_BIEN_CREADA", "FichaDeBien", bien.id)
+    return bien
 
 
-def new_unit(session: Session, data: UnitCreate, actor: Person) -> PhysicalUnit:
-    item = session.get(ItemCard, data.item_card_id)
-    if item is None or not item.active:
-        raise UseCaseError(404, "Ficha de bien no encontrada o inactiva")
-    if session.scalar(select(PhysicalUnit.id).where(PhysicalUnit.item_card_id == item.id)):
-        raise UseCaseError(409, "La ficha ya tiene una unidad física; registra una ficha nueva")
+def crear_unidad(sesion: Session, datos: AltaUnidad, actor: Persona) -> UnidadFisica:
+    bien = sesion.get(FichaBien, datos.ficha_id)
+    if bien is None or not bien.activo:
+        raise ErrorCasoUso(404, "Ficha de bien no encontrada o inactiva")
+    if sesion.scalar(select(UnidadFisica.id).where(UnidadFisica.ficha_id == bien.id)):
+        raise ErrorCasoUso(409, "La ficha ya tiene una unidad física; registra una ficha nueva")
     if (
-        session.scalar(
-            select(PhysicalUnit.id).where(PhysicalUnit.inventory_code == data.inventory_code)
+        sesion.scalar(
+            select(UnidadFisica.id).where(UnidadFisica.codigo_inventario == datos.codigo_inventario)
         )
         is not None
     ):
-        raise UseCaseError(409, "Ese código de inventario ya está registrado. Usa otro código.")
-    unit = PhysicalUnit(
-        item_card_id=item.id,
-        inventory_code=data.inventory_code,
-        serial_number=data.serial_number,
-        location=data.location,
-        custody=data.custody,
-        condition=data.condition,
-        accessories=data.accessories,
-        acquisition_date=data.acquisition_date,
+        raise ErrorCasoUso(409, "Ese código de inventario ya está registrado. Usa otro código.")
+    unidad = UnidadFisica(
+        ficha_id=bien.id,
+        codigo_inventario=datos.codigo_inventario,
+        numero_serie=datos.numero_serie,
+        ubicacion=datos.ubicacion,
+        custodia=datos.custodia,
+        condicion=datos.condicion,
+        accesorios=datos.accesorios,
+        fecha_adquisicion=datos.fecha_adquisicion,
     )
-    session.add(unit)
-    session.flush()
-    session.add(UbicacionDelBien(id_unidad_fisica=unit.id, ubicacion=unit.location))
-    audit(session, actor, "UNIDAD_FISICA_CREADA", "UnidadFisica", unit.id)
-    return unit
+    sesion.add(unidad)
+    sesion.flush()
+    sesion.add(UbicacionDelBien(id_unidad_fisica=unidad.id, ubicacion=unidad.ubicacion))
+    registrar_auditoria(sesion, actor, "UNIDAD_FISICA_CREADA", "UnidadFisica", unidad.id)
+    return unidad
 
 
-def registrar_bien(session: Session, datos: InventoryRegistration, actor: Person) -> PhysicalUnit:
-    ficha = new_item(session, datos.item, actor)
-    return new_unit(session, UnitCreate(item_card_id=ficha.id, **datos.unit.model_dump()), actor)
+def registrar_bien(sesion: Session, datos: AltaBienInventario, actor: Persona) -> UnidadFisica:
+    ficha = crear_ficha(sesion, datos.bien, actor)
+    return crear_unidad(sesion, AltaUnidad(ficha_id=ficha.id, **datos.unidad.model_dump()), actor)
 
 
 def cambiar_estado(
-    session: Session, unidad_id: int, datos: UnitDisposition, actor: Person
-) -> PhysicalUnit:
-    unidad = bloquear_unidad(session, unidad_id)
-    if unidad.state in (UnitState.LOANED, UnitState.RETIRED) or datos.state == UnitState.LOANED:
-        raise UseCaseError(409, "La unidad prestada o de baja no admite este cambio")
-    if datos.state == unidad.state:
+    sesion: Session, unidad_id: int, datos: CambioEstadoUnidad, actor: Persona
+) -> UnidadFisica:
+    unidad = bloquear_unidad(sesion, unidad_id)
+    if (
+        unidad.estado in (EstadoUnidad.PRESTADA, EstadoUnidad.BAJA)
+        or datos.estado == EstadoUnidad.PRESTADA
+    ):
+        raise ErrorCasoUso(409, "La unidad prestada o de baja no admite este cambio")
+    asegurar_unidad_sin_prestamo(sesion, unidad.id)
+    if datos.estado == unidad.estado:
         return unidad
     if (
-        datos.state != UnitState.AVAILABLE
-        and session.scalar(
-            select(Reservation.id)
+        datos.estado != EstadoUnidad.DISPONIBLE
+        and sesion.scalar(
+            select(Reserva.id)
             .where(
-                Reservation.unit_id == unidad.id,
-                Reservation.state == ReservationState.CONFIRMED,
-                Reservation.ends_at > ahora(),
+                Reserva.unidad_id == unidad.id,
+                Reserva.estado == EstadoReserva.CONFIRMADA,
+                Reserva.fin > ahora(),
             )
             .limit(1)
         )
         is not None
     ):
-        raise UseCaseError(409, "Resuelve primero las reservas confirmadas de esta unidad")
-    anterior = unidad.state.value
-    unidad.state = datos.state
-    audit(
-        session,
+        raise ErrorCasoUso(409, "Resuelve primero las reservas confirmadas de esta unidad")
+    anterior = unidad.estado.value
+    unidad.estado = datos.estado
+    registrar_auditoria(
+        sesion,
         actor,
         "UNIDAD_ESTADO_CAMBIADO",
         "UnidadFisica",
         unidad.id,
-        {"anterior": anterior, "nuevo": datos.state.value, "motivo": datos.reason},
+        {"anterior": anterior, "nuevo": datos.estado.value, "motivo": datos.motivo},
     )
     return unidad
 
 
-def _validar_busqueda(session: Session, actor: Person) -> None:
+def _validar_busqueda(sesion: Session, actor: Persona) -> None:
     validar_acceso(actor)
-    assert actor.applicant is not None
-    if tiene_bloqueo(session, actor.applicant.id):
-        raise UseCaseError(403, "Tienes un bloqueo de reservas activo. Consulta Mis sanciones.")
+    assert actor.solicitante is not None
+    if tiene_bloqueo(sesion, actor.solicitante.id):
+        raise ErrorCasoUso(403, "Tienes un bloqueo de reservas activo. Consulta Mis sanciones.")
 
 
 def _unidades_candidatas(
-    session: Session, texto: str | None, ficha_id: int | None
-) -> Iterator[PhysicalUnit]:
+    sesion: Session, texto: str | None, ficha_id: int | None
+) -> Iterator[UnidadFisica]:
     consulta = (
-        select(PhysicalUnit)
+        select(UnidadFisica)
         .options(
-            joinedload(PhysicalUnit.item_card)
-            .joinedload(ItemCard.bien)
-            .joinedload(Bien.category)
-            .joinedload(Category.item_type)
+            joinedload(UnidadFisica.ficha)
+            .joinedload(FichaBien.bien)
+            .joinedload(Bien.categoria)
+            .joinedload(Categoria.tipo_bien)
         )
-        .join(ItemCard)
+        .join(FichaBien)
         .join(Bien)
-        .where(PhysicalUnit.state == UnitState.AVAILABLE)
-        .order_by(PhysicalUnit.inventory_code)
+        .where(UnidadFisica.estado == EstadoUnidad.DISPONIBLE)
+        .order_by(UnidadFisica.codigo_inventario)
     )
     if texto:
         termino = f"%{texto}%"
         consulta = consulta.where(
-            or_(PhysicalUnit.inventory_code.ilike(termino), Bien.name.ilike(termino))
+            or_(UnidadFisica.codigo_inventario.ilike(termino), Bien.nombre.ilike(termino))
         )
     if ficha_id is not None:
-        ficha = session.get(ItemCard, ficha_id)
+        ficha = sesion.get(FichaBien, ficha_id)
         if ficha is None:
-            raise UseCaseError(404, "Bien no encontrado en el catálogo")
+            raise ErrorCasoUso(404, "Bien no encontrado en el catálogo")
         consulta = consulta.where(
-            Bien.category_id == ficha.category_id,
-            func.lower(func.trim(Bien.name)) == func.lower(func.trim(ficha.name)),
+            Bien.categoria_id == ficha.categoria_id,
+            func.lower(func.trim(Bien.nombre)) == func.lower(func.trim(ficha.nombre)),
         )
-    yield from session.scalars(consulta).yield_per(50)
+    yield from sesion.scalars(consulta).yield_per(50)
 
 
 def _unidades_reservables(
-    session: Session,
-    actor: Person,
-    unidades: Iterable[PhysicalUnit],
+    sesion: Session,
+    actor: Persona,
+    unidades: Iterable[UnidadFisica],
     inicio: datetime,
     fin: datetime,
     impedimentos: set[tuple[int, str]],
-) -> Iterator[PhysicalUnit]:
+) -> Iterator[UnidadFisica]:
     for unidad in unidades:
         try:
-            validar_reserva(session, actor, unidad, inicio, fin)
-        except UseCaseError as error:
+            validar_reserva(sesion, actor, unidad, inicio, fin)
+        except ErrorCasoUso as error:
             if error.status_code >= 500:
                 raise
             impedimentos.add((error.status_code, error.detail))
@@ -237,57 +242,57 @@ def _unidades_reservables(
 def _explicar_impedimento(impedimentos: set[tuple[int, str]]) -> None:
     if len(impedimentos) == 1:
         codigo, detalle = next(iter(impedimentos))
-        raise UseCaseError(codigo, detalle)
+        raise ErrorCasoUso(codigo, detalle)
 
 
 def disponibles(
-    session: Session,
-    actor: Person,
+    sesion: Session,
+    actor: Persona,
     inicio: datetime,
     fin: datetime,
     texto: str | None,
     ficha_id: int | None = None,
-) -> list[PhysicalUnit]:
-    _validar_busqueda(session, actor)
-    inicio, fin = validar_intervalo_solicitud(actor.role, inicio, fin, ahora())
-    unidades = _unidades_candidatas(session, texto, ficha_id)
+) -> list[UnidadFisica]:
+    _validar_busqueda(sesion, actor)
+    inicio, fin = validar_intervalo_solicitud(actor.rol, inicio, fin, ahora())
+    unidades = _unidades_candidatas(sesion, texto, ficha_id)
     resultado = []
     impedimentos: set[tuple[int, str]] = set()
-    for unidad in _unidades_reservables(session, actor, unidades, inicio, fin, impedimentos):
+    for unidad in _unidades_reservables(sesion, actor, unidades, inicio, fin, impedimentos):
         resultado.append(unidad)
         if len(resultado) == 100:
             break
     if ficha_id is not None and not resultado:
         _explicar_impedimento(impedimentos)
         if not impedimentos:
-            raise UseCaseError(409, "El bien no tiene ejemplares disponibles en inventario")
+            raise ErrorCasoUso(409, "El bien no tiene ejemplares disponibles en inventario")
     return resultado
 
 
 def horarios_disponibles(
-    session: Session, actor: Person, dia: date, minutos: int, ficha_id: int
-) -> list[ReservationSlot]:
-    _validar_busqueda(session, actor)
+    sesion: Session, actor: Persona, dia: date, minutos: int, ficha_id: int
+) -> list[TurnoReserva]:
+    _validar_busqueda(sesion, actor)
     momento = ahora()
     _, minimo = politica_anticipacion(momento)
     if dia < momento.astimezone(ZONA_LIMA).date():
-        raise UseCaseError(422, "Elige hoy o un día posterior en Lima")
+        raise ErrorCasoUso(422, "Elige hoy o un día posterior en Lima")
     inicio = datetime.combine(dia, APERTURA, ZONA_LIMA)
     validar_horario_laboral(inicio, "Día")
     cierre = datetime.combine(dia, CIERRE, ZONA_LIMA)
     duracion = timedelta(minutes=minutos)
     paso = timedelta(minutes=30)
-    unidades = list(_unidades_candidatas(session, None, ficha_id))
+    unidades = list(_unidades_candidatas(sesion, None, ficha_id))
     if not unidades:
-        raise UseCaseError(409, "El bien no tiene ejemplares disponibles en inventario")
+        raise ErrorCasoUso(409, "El bien no tiene ejemplares disponibles en inventario")
     resultado = []
     impedimentos: set[tuple[int, str]] = set()
     while inicio + duracion <= cierre:
         fin = inicio + duracion
         if inicio >= minimo and next(
-            _unidades_reservables(session, actor, unidades, inicio, fin, impedimentos), None
+            _unidades_reservables(sesion, actor, unidades, inicio, fin, impedimentos), None
         ):
-            resultado.append(ReservationSlot(starts_at=inicio, ends_at=fin))
+            resultado.append(TurnoReserva(inicio=inicio, fin=fin))
         inicio += paso
     if not resultado:
         _explicar_impedimento(impedimentos)

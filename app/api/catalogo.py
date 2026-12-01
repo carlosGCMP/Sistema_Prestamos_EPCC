@@ -7,135 +7,214 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import joinedload
 
 from app.application import catalogo
-from app.application.catalogo import new_category, new_item, new_item_type, new_unit
-from app.application.schemas import (
-    CategoryCreate,
-    CategoryOut,
-    Id,
-    InventoryRegistration,
-    ItemCreate,
-    ItemOut,
-    ReservationSlot,
-    TypeCreate,
-    TypeOut,
-    UnitCreate,
-    UnitDisposition,
-    UnitOut,
-    UnitPublicOut,
+from app.application.catalogo import crear_categoria, crear_ficha, crear_tipo_bien, crear_unidad
+from app.application.esquemas import (
+    AltaBienInventario,
+    AltaCategoria,
+    AltaFichaBien,
+    AltaTipoBien,
+    AltaUnidad,
+    CambioEstadoUnidad,
+    CategoriaSalida,
+    FichaBienSalida,
+    Identificador,
+    TipoBienSalida,
+    TurnoReserva,
+    UnidadPublicaSalida,
+    UnidadSalida,
 )
 from app.core.reglas import MINUTOS_MINIMOS_RESERVA
-from app.core.security import AdminActor, MemberActor, SessionDep
-from app.infrastructure.models import Bien, Category, ItemCard, ItemType, PhysicalUnit, UnitState
+from app.core.seguridad import ActorAdministrador, ActorAutenticado, SesionPeticion
+from app.infrastructure.modelos import (
+    Bien,
+    Categoria,
+    EstadoUnidad,
+    FichaBien,
+    TipoBien,
+    UnidadFisica,
+)
 
 router = APIRouter()
 
 
 @router.post(
-    "/inventory/categories", response_model=CategoryOut, status_code=201, tags=["catálogo"]
+    "/inventory/categories",
+    response_model=CategoriaSalida,
+    status_code=201,
+    tags=["catálogo"],
+    operation_id="create_category_inventory_categories_post",
 )
-def create_category(data: CategoryCreate, actor: AdminActor, session: SessionDep) -> Category:
-    return new_category(session, data.name, data.description, actor, data.item_type_id)
-
-
-@router.get("/inventory/categories", response_model=list[CategoryOut], tags=["catálogo"])
-def list_categories(_actor: MemberActor, session: SessionDep) -> list[Category]:
-    return list(session.scalars(select(Category).order_by(Category.name)).all())
-
-
-@router.post("/inventory/types", response_model=TypeOut, status_code=201, tags=["catálogo"])
-def create_type(data: TypeCreate, actor: AdminActor, session: SessionDep) -> ItemType:
-    return new_item_type(session, data.name, data.lendable, actor)
-
-
-@router.get("/inventory/types", response_model=list[TypeOut], tags=["catálogo"])
-def list_types(_actor: MemberActor, session: SessionDep) -> list[ItemType]:
-    return list(session.scalars(select(ItemType).order_by(ItemType.name)).all())
-
-
-@router.post("/inventory/items", response_model=ItemOut, status_code=201, tags=["catálogo"])
-def create_item(data: ItemCreate, actor: AdminActor, session: SessionDep) -> ItemCard:
-    return new_item(session, data, actor)
-
-
-@router.get("/inventory/items", response_model=list[ItemOut], tags=["catálogo"])
-def list_items(
-    _actor: MemberActor, session: SessionDep, without_unit: bool = False
-) -> list[ItemCard]:
-    statement = select(ItemCard).where(ItemCard.active.is_(True))
-    if without_unit:
-        statement = statement.where(~ItemCard.units.any())
-    return list(session.scalars(statement.order_by(ItemCard.name)))
-
-
-@router.post("/inventory/units", response_model=UnitOut, status_code=201, tags=["inventario"])
-def create_unit(data: UnitCreate, actor: AdminActor, session: SessionDep) -> PhysicalUnit:
-    return new_unit(session, data, actor)
-
-
-@router.get("/inventory/units", response_model=list[UnitOut | UnitPublicOut], tags=["inventario"])
-def list_units(
-    actor: MemberActor,
-    session: SessionDep,
-    search: str | None = Query(default=None, min_length=1, max_length=100),
-    state: UnitState | None = None,
-    item_type_id: Id | None = None,
-    limit: int = Query(default=100, ge=1, le=500),
-) -> list[UnitPublicOut]:
-    statement = select(PhysicalUnit).options(
-        joinedload(PhysicalUnit.item_card).joinedload(ItemCard.bien).joinedload(Bien.category)
-    )
-    if search or item_type_id is not None:
-        statement = statement.join(ItemCard).join(Bien)
-    if search:
-        texto = f"%{search.strip()}%"
-        statement = statement.where(
-            or_(PhysicalUnit.inventory_code.ilike(texto), Bien.name.ilike(texto))
-        )
-    if state is not None:
-        statement = statement.where(PhysicalUnit.state == state)
-    if item_type_id is not None:
-        statement = statement.join(Category).where(Category.item_type_id == item_type_id)
-    esquema = UnitOut if actor.is_admin else UnitPublicOut
-    return [
-        esquema.model_validate(unidad)
-        for unidad in session.scalars(statement.order_by(PhysicalUnit.inventory_code).limit(limit))
-    ]
-
-
-@router.post("/inventory/register", response_model=UnitOut, status_code=201, tags=["inventario"])
-def register_item(
-    data: InventoryRegistration, actor: AdminActor, session: SessionDep
-) -> PhysicalUnit:
-    return catalogo.registrar_bien(session, data, actor)
-
-
-@router.get("/inventory/availability", response_model=list[UnitPublicOut], tags=["inventario"])
-def availability(
-    starts_at: datetime,
-    ends_at: datetime,
-    actor: MemberActor,
-    session: SessionDep,
-    search: str | None = Query(default=None, max_length=100),
-    item_card_id: Id | None = None,
-) -> list[PhysicalUnit]:
-    return catalogo.disponibles(session, actor, starts_at, ends_at, search, item_card_id)
+def registrar_categoria(
+    datos: AltaCategoria, actor: ActorAdministrador, sesion: SesionPeticion
+) -> Categoria:
+    return crear_categoria(sesion, datos.nombre, datos.descripcion, actor, datos.tipo_bien_id)
 
 
 @router.get(
-    "/inventory/availability/slots", response_model=list[ReservationSlot], tags=["inventario"]
+    "/inventory/categories",
+    response_model=list[CategoriaSalida],
+    tags=["catálogo"],
+    operation_id="list_categories_inventory_categories_get",
 )
-def availability_slots(
+def listar_categorias(_actor: ActorAutenticado, sesion: SesionPeticion) -> list[Categoria]:
+    return list(sesion.scalars(select(Categoria).order_by(Categoria.nombre)).all())
+
+
+@router.post(
+    "/inventory/types",
+    response_model=TipoBienSalida,
+    status_code=201,
+    tags=["catálogo"],
+    operation_id="create_type_inventory_types_post",
+)
+def registrar_tipo(
+    datos: AltaTipoBien, actor: ActorAdministrador, sesion: SesionPeticion
+) -> TipoBien:
+    return crear_tipo_bien(sesion, datos.nombre, datos.prestable, actor)
+
+
+@router.get(
+    "/inventory/types",
+    response_model=list[TipoBienSalida],
+    tags=["catálogo"],
+    operation_id="list_types_inventory_types_get",
+)
+def listar_tipos(_actor: ActorAutenticado, sesion: SesionPeticion) -> list[TipoBien]:
+    return list(sesion.scalars(select(TipoBien).order_by(TipoBien.nombre)).all())
+
+
+@router.post(
+    "/inventory/items",
+    response_model=FichaBienSalida,
+    status_code=201,
+    tags=["catálogo"],
+    operation_id="create_item_inventory_items_post",
+)
+def registrar_ficha(
+    datos: AltaFichaBien, actor: ActorAdministrador, sesion: SesionPeticion
+) -> FichaBien:
+    return crear_ficha(sesion, datos, actor)
+
+
+@router.get(
+    "/inventory/items",
+    response_model=list[FichaBienSalida],
+    tags=["catálogo"],
+    operation_id="list_items_inventory_items_get",
+)
+def listar_fichas(
+    _actor: ActorAutenticado, sesion: SesionPeticion, without_unit: bool = False
+) -> list[FichaBien]:
+    consulta = select(FichaBien).where(FichaBien.activo.is_(True))
+    if without_unit:
+        consulta = consulta.where(~FichaBien.unidades.any())
+    return list(sesion.scalars(consulta.order_by(FichaBien.nombre)))
+
+
+@router.post(
+    "/inventory/units",
+    response_model=UnidadSalida,
+    status_code=201,
+    tags=["inventario"],
+    operation_id="create_unit_inventory_units_post",
+)
+def registrar_unidad(
+    datos: AltaUnidad, actor: ActorAdministrador, sesion: SesionPeticion
+) -> UnidadFisica:
+    return crear_unidad(sesion, datos, actor)
+
+
+@router.get(
+    "/inventory/units",
+    response_model=list[UnidadSalida | UnidadPublicaSalida],
+    tags=["inventario"],
+    operation_id="list_units_inventory_units_get",
+)
+def listar_unidades(
+    actor: ActorAutenticado,
+    sesion: SesionPeticion,
+    search: str | None = Query(default=None, min_length=1, max_length=100),
+    state: EstadoUnidad | None = None,
+    item_type_id: Identificador | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[UnidadPublicaSalida]:
+    consulta = select(UnidadFisica).options(
+        joinedload(UnidadFisica.ficha).joinedload(FichaBien.bien).joinedload(Bien.categoria)
+    )
+    if search or item_type_id is not None:
+        consulta = consulta.join(FichaBien).join(Bien)
+    if search:
+        texto = f"%{search.strip()}%"
+        consulta = consulta.where(
+            or_(UnidadFisica.codigo_inventario.ilike(texto), Bien.nombre.ilike(texto))
+        )
+    if state is not None:
+        consulta = consulta.where(UnidadFisica.estado == state)
+    if item_type_id is not None:
+        consulta = consulta.join(Categoria).where(Categoria.tipo_bien_id == item_type_id)
+    esquema = UnidadSalida if actor.es_admin else UnidadPublicaSalida
+    return [
+        esquema.model_validate(unidad)
+        for unidad in sesion.scalars(consulta.order_by(UnidadFisica.codigo_inventario).limit(limit))
+    ]
+
+
+@router.post(
+    "/inventory/register",
+    response_model=UnidadSalida,
+    status_code=201,
+    tags=["inventario"],
+    operation_id="register_item_inventory_register_post",
+)
+def registrar_bien(
+    datos: AltaBienInventario, actor: ActorAdministrador, sesion: SesionPeticion
+) -> UnidadFisica:
+    return catalogo.registrar_bien(sesion, datos, actor)
+
+
+@router.get(
+    "/inventory/availability",
+    response_model=list[UnidadPublicaSalida],
+    tags=["inventario"],
+    operation_id="availability_inventory_availability_get",
+)
+def consultar_disponibilidad(
+    starts_at: datetime,
+    ends_at: datetime,
+    actor: ActorAutenticado,
+    sesion: SesionPeticion,
+    search: str | None = Query(default=None, max_length=100),
+    item_card_id: Identificador | None = None,
+) -> list[UnidadFisica]:
+    return catalogo.disponibles(sesion, actor, starts_at, ends_at, search, item_card_id)
+
+
+@router.get(
+    "/inventory/availability/slots",
+    response_model=list[TurnoReserva],
+    tags=["inventario"],
+    operation_id="availability_slots_inventory_availability_slots_get",
+)
+def consultar_turnos(
     day: date,
-    item_card_id: Id,
-    actor: MemberActor,
-    session: SessionDep,
+    item_card_id: Identificador,
+    actor: ActorAutenticado,
+    sesion: SesionPeticion,
     minutes: int = Query(ge=MINUTOS_MINIMOS_RESERVA, le=540),
-) -> list[ReservationSlot]:
-    return catalogo.horarios_disponibles(session, actor, day, minutes, item_card_id)
+) -> list[TurnoReserva]:
+    return catalogo.horarios_disponibles(sesion, actor, day, minutes, item_card_id)
 
 
-@router.patch("/inventory/units/{unit_id}/state", response_model=UnitOut, tags=["inventario"])
-def change_unit_state(
-    unit_id: Id, data: UnitDisposition, actor: AdminActor, session: SessionDep
-) -> PhysicalUnit:
-    return catalogo.cambiar_estado(session, unit_id, data, actor)
+@router.patch(
+    "/inventory/units/{unit_id}/state",
+    response_model=UnidadSalida,
+    tags=["inventario"],
+    operation_id="change_unit_state_inventory_units__unit_id__state_patch",
+)
+def cambiar_estado_unidad(
+    unit_id: Identificador,
+    datos: CambioEstadoUnidad,
+    actor: ActorAdministrador,
+    sesion: SesionPeticion,
+) -> UnidadFisica:
+    return catalogo.cambiar_estado(sesion, unit_id, datos, actor)

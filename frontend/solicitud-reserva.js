@@ -1,6 +1,6 @@
-import { fechaLima, fillSelect, showToast } from "./ui.js?v=7";
+import { fechaLima, llenarSelector, mostrarAviso } from "./interfaz.js?v=8";
 
-export function crearSolicitud({ request, actualizarListado }) {
+export function crearSolicitud({ solicitarApi, actualizarListado }) {
   const formulario = document.querySelector("#reservation-form");
   const campos = formulario.elements;
   const estado = document.querySelector("#availability-status");
@@ -28,7 +28,7 @@ export function crearSolicitud({ request, actualizarListado }) {
     if (elegido) grupos.set(clave(elegido), elegido);
     const opciones = [...grupos.values()].sort((a, b) => a.item_name.localeCompare(b.item_name, "es"))
       .map((unidad) => ({ ...unidad, id: unidad.item_card_id }));
-    fillSelect(campos.item_card_id, opciones,
+    llenarSelector(campos.item_card_id, opciones,
       (unidad) => [unidad.item_name, unidad.category_name].filter(Boolean).join(" · "),
       opciones.length ? "Selecciona un bien" : "No hay bienes reservables");
     if (elegido) campos.item_card_id.value = elegido.item_card_id;
@@ -37,10 +37,10 @@ export function crearSolicitud({ request, actualizarListado }) {
   async function cargarBienes() {
     const carga = ++cargaCatalogo;
     const [unidades, tipos, categorias, horario] = await Promise.all([
-      request("/inventory/units?state=DISPONIBLE&limit=500"),
-      request("/inventory/types"),
-      request("/inventory/categories"),
-      request("/reservations/timing"),
+      solicitarApi("/inventory/units?state=DISPONIBLE&limit=500"),
+      solicitarApi("/inventory/types"),
+      solicitarApi("/inventory/categories"),
+      solicitarApi("/reservations/timing"),
     ]);
     if (carga !== cargaCatalogo) return;
     campos.custom_minutes.min = horario.min_duration_minutes;
@@ -75,7 +75,7 @@ export function crearSolicitud({ request, actualizarListado }) {
 
   function limpiarEjemplares() {
     intervalo = null;
-    fillSelect(campos.unit_id, [], () => "", "Elige un horario primero");
+    llenarSelector(campos.unit_id, [], () => "", "Elige un horario primero");
     campos.unit_id.closest("label").hidden = true;
     actualizarEnvio();
   }
@@ -84,7 +84,7 @@ export function crearSolicitud({ request, actualizarListado }) {
     const consulta = new URLSearchParams({ item_type_id: bien.item_type_id });
     if (inicio) consulta.set("starts_at", inicio);
     try {
-      const regla = await request(`/policies/applicable?${consulta}`);
+      const regla = await solicitarApi(`/policies/applicable?${consulta}`);
       if (version !== revision) return;
       politica.textContent = regla.permitted
         ? `Para este bien, hasta ${regla.max_duration} días y ${regla.max_units} ejemplares simultáneos.`
@@ -99,10 +99,10 @@ export function crearSolicitud({ request, actualizarListado }) {
     const consulta = new URLSearchParams({
       item_card_id: bien.item_card_id, starts_at: horario.starts_at, ends_at: horario.ends_at,
     });
-    const unidades = await request(`/inventory/availability?${consulta}`);
+    const unidades = await solicitarApi(`/inventory/availability?${consulta}`);
     if (version !== revision) return;
     const etiqueta = (unidad) => `${unidad.inventory_code} · ${unidad.location}`;
-    fillSelect(campos.unit_id, unidades, etiqueta,
+    llenarSelector(campos.unit_id, unidades, etiqueta,
       unidades.length ? "Selecciona un ejemplar" : "Sin ejemplares disponibles");
     campos.unit_id.closest("label").hidden = unidades.length <= 1;
     const seleccion = unidades.find((unidad) => unidad.id === preferido) || (unidades.length === 1 ? unidades[0] : null);
@@ -123,7 +123,7 @@ export function crearSolicitud({ request, actualizarListado }) {
     ajustarCampos();
     limpiarEjemplares();
     horarios = [];
-    fillSelect(campos.slot, [], () => "", "Elige el día y la duración");
+    llenarSelector(campos.slot, [], () => "", "Elige el día y la duración");
     estado.textContent = "";
     politica.textContent = "";
     const bien = bienActual();
@@ -141,10 +141,10 @@ export function crearSolicitud({ request, actualizarListado }) {
         const minutos = campos.custom_minutes.disabled ? campos.duration.value : campos.custom_minutes.value;
         const consulta = new URLSearchParams({ item_card_id: bien.item_card_id, day: campos.day.value, minutes: minutos });
         estado.textContent = "Buscando horarios…";
-        const opciones = await request(`/inventory/availability/slots?${consulta}`);
+        const opciones = await solicitarApi(`/inventory/availability/slots?${consulta}`);
         if (version !== revision) return;
         horarios = opciones.map((opcion) => ({ ...opcion, id: opcion.starts_at }));
-        fillSelect(campos.slot, horarios, (opcion) => `${hora.format(new Date(opcion.starts_at))} → ${hora.format(new Date(opcion.ends_at))}`,
+        llenarSelector(campos.slot, horarios, (opcion) => `${hora.format(new Date(opcion.starts_at))} → ${hora.format(new Date(opcion.ends_at))}`,
           horarios.length ? "Selecciona un horario" : "Sin horarios disponibles");
         estado.textContent = horarios.length ? "" : "No hay horarios para ese día y duración. Prueba otro día o una duración menor.";
         if (horarios.length === 1) {
@@ -191,12 +191,12 @@ export function crearSolicitud({ request, actualizarListado }) {
     guardando = true;
     actualizarEnvio();
     try {
-      await request("/reservations", { method: "POST", body: JSON.stringify({
+      await solicitarApi("/reservations", { method: "POST", body: JSON.stringify({
         starts_at: intervalo.starts_at, ends_at: intervalo.ends_at,
         unit_id: campos.unit_id.value, intended_use: uso,
       }) });
       limpiar();
-      showToast("Solicitud enviada. Queda pendiente de confirmación.");
+      mostrarAviso("Solicitud enviada. Queda pendiente de confirmación.");
       try { await Promise.all([cargarBienes(), actualizarListado()]); }
       catch { estado.textContent = "Solicitud enviada. Pulsa Actualizar para recargar la vista."; }
     } catch (error) {

@@ -9,63 +9,63 @@ from sqlalchemy import BigInteger, DateTime, Enum, Integer, TypeDecorator
 IDENTIFICADOR = BigInteger().with_variant(Integer, "sqlite")
 
 
-class Role(StrEnum):
-    STUDENT = "ESTUDIANTE"
-    TEACHER = "DOCENTE"
-    ADMINISTRATIVE = "PERSONAL_ADMINISTRATIVO"
-    INVENTORY_ADMIN = "ADMIN_INVENTARIO"  # Compatibilidad con procesos históricos.
+class Rol(StrEnum):
+    ESTUDIANTE = "ESTUDIANTE"
+    DOCENTE = "DOCENTE"
+    ADMINISTRATIVO = "PERSONAL_ADMINISTRATIVO"
+    ADMIN_INVENTARIO = "ADMIN_INVENTARIO"  # Compatibilidad con procesos históricos.
 
 
-class PersonState(StrEnum):
-    ACTIVE = "ACTIVA"
-    INACTIVE = "INACTIVA"
+class EstadoPersona(StrEnum):
+    ACTIVA = "ACTIVA"
+    INACTIVA = "INACTIVA"
 
 
-class UnitState(StrEnum):
-    AVAILABLE = "DISPONIBLE"
-    LOANED = "PRESTADA"
-    MAINTENANCE = "MANTENIMIENTO"
-    RETIRED = "BAJA"
+class EstadoUnidad(StrEnum):
+    DISPONIBLE = "DISPONIBLE"
+    PRESTADA = "PRESTADA"
+    MANTENIMIENTO = "MANTENIMIENTO"
+    BAJA = "BAJA"
 
 
-class ReservationState(StrEnum):
-    PENDING = "PENDIENTE"
-    CONFIRMED = "CONFIRMADA"
-    REJECTED = "RECHAZADA"
-    CANCELLED = "CANCELADA"
-    FULFILLED = "ATENDIDA"
-    EXPIRED = "VENCIDA"
+class EstadoReserva(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    CONFIRMADA = "CONFIRMADA"
+    RECHAZADA = "RECHAZADA"
+    CANCELADA = "CANCELADA"
+    ATENDIDA = "ATENDIDA"
+    VENCIDA = "VENCIDA"
 
 
-class LoanState(StrEnum):
-    ACTIVE = "ACTIVO"
-    OVERDUE = "VENCIDO"
-    RETURNED = "DEVUELTO"
-    LOST = "CERRADO_POR_PERDIDA"
+class EstadoPrestamo(StrEnum):
+    ACTIVO = "ACTIVO"
+    VENCIDO = "VENCIDO"
+    DEVUELTO = "DEVUELTO"
+    CERRADO_POR_PERDIDA = "CERRADO_POR_PERDIDA"
 
 
-class UseMode(StrEnum):
-    ON_SITE = "EN_SITIO"
-    TAKE_HOME = "RETIRO"
+class ModalidadUso(StrEnum):
+    EN_SITIO = "EN_SITIO"
+    RETIRO = "RETIRO"
 
 
-class TimeUnit(StrEnum):
-    HOURS = "HORAS"
-    DAYS = "DIAS"
+class UnidadTiempo(StrEnum):
+    HORAS = "HORAS"
+    DIAS = "DIAS"
 
 
-def enum_type(enum_class: type[StrEnum], name: str) -> Enum:
+def tipo_enumerado(enumeracion: type[StrEnum], nombre: str) -> Enum:
     """Estados legibles almacenados como VARCHAR con una restricción CHECK."""
     return Enum(
-        enum_class,
-        name=name,
+        enumeracion,
+        name=nombre,
         native_enum=False,
         create_constraint=True,
-        values_callable=lambda items: [item.value for item in items],
+        values_callable=lambda miembros: [miembro.value for miembro in miembros],
     )
 
 
-class UTCDateTime(TypeDecorator[datetime]):
+class FechaHoraUTC(TypeDecorator[datetime]):
     """Guarda instantes UTC y conserva la zona horaria también en las pruebas."""
 
     impl = DateTime
@@ -74,14 +74,14 @@ class UTCDateTime(TypeDecorator[datetime]):
     def load_dialect_impl(self, dialect):  # type: ignore[no-untyped-def]
         return dialect.type_descriptor(DateTime(timezone=True))
 
-    def process_bind_param(self, value: datetime | None, dialect):  # type: ignore[no-untyped-def]
-        if value is None:
+    def process_bind_param(self, valor: datetime | None, dialect):  # type: ignore[no-untyped-def]
+        if valor is None:
             return None
-        if value.tzinfo is None or value.utcoffset() is None:
+        if valor.tzinfo is None or valor.utcoffset() is None:
             raise ValueError("Los instantes deben incluir zona horaria")
-        return value.astimezone(UTC)
+        return valor.astimezone(UTC)
 
-    def process_result_value(self, value: datetime | None, dialect):  # type: ignore[no-untyped-def]
-        if value is None:
+    def process_result_value(self, valor: datetime | None, dialect):  # type: ignore[no-untyped-def]
+        if valor is None:
             return None
-        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return valor.replace(tzinfo=UTC) if valor.tzinfo is None else valor.astimezone(UTC)

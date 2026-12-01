@@ -6,8 +6,8 @@ import json
 from sqlalchemy import Connection, MetaData, Table, select, text
 from sqlalchemy.orm import Session
 
-from app.application.comun import audit
-from app.infrastructure.models import AuditEvent
+from app.application.comun import registrar_auditoria
+from app.infrastructure.modelos import EventoAuditoria
 
 ACCION_DEMO = "DEMO_CARGADA"
 VERSION_DEMO = "epcc-demo-v2"
@@ -105,17 +105,17 @@ def comprobar_destino(conexion: Connection, version: str = VERSION_DEMO) -> bool
 
 def registrar_carga(sesion: Session, version: str = VERSION_DEMO) -> None:
     """Marca la carga completa dentro de la misma transacción, sin tablas nuevas."""
-    audit(sesion, None, ACCION_DEMO, "Demostracion", version)
+    registrar_auditoria(sesion, None, ACCION_DEMO, "Demostracion", version)
     sesion.flush()
     marca = sesion.scalar(
-        select(AuditEvent).where(
-            AuditEvent.action == ACCION_DEMO,
-            AuditEvent.entity_id == version,
+        select(EventoAuditoria).where(
+            EventoAuditoria.accion == ACCION_DEMO,
+            EventoAuditoria.entidad_id == version,
         )
     )
     assert marca is not None
     conexion = sesion.connection()
-    marca.details = {
+    marca.detalles = {
         "version": version,
         "huella": _huella(conexion, _tablas(conexion), marca.id),
     }

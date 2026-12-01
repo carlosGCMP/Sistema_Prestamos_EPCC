@@ -48,7 +48,7 @@ Aplicar en todos los módulos: etiquetas consistentes, acción principal visible
 
 **Aceptación.** El encargado encuentra a una persona, revisa sus operaciones, cambia un rol con motivo y verifica que los permisos nuevos se aplican sin perder el historial. La aplicación impide desactivar al último administrador.
 
-Fuentes: [rutas de usuarios](../app/api/routes.py), [casos de uso](../app/application/usuarios.py), [autenticación](../app/core/security.py), [configuración](../app/core/settings.py).
+Referencias actuales: [rutas de usuarios](../app/api/usuarios.py), [casos de uso](../app/application/usuarios.py), [autenticación](../app/core/seguridad.py), [configuración](../app/core/configuracion.py).
 
 ### 2. Catálogo e Inventario
 
@@ -61,7 +61,7 @@ Fuentes: [rutas de usuarios](../app/api/routes.py), [casos de uso](../app/applic
 
 **Aceptación.** Registrar dos proyectores similares con códigos distintos sin duplicar una categoría. Buscar uno por código, consultar su historial y devolverlo a inventario después de mantenimiento, con trazabilidad.
 
-Fuentes: [casos de uso de catálogo](../app/application/catalogo.py), [modelo de inventario](../app/infrastructure/models.py), [formularios actuales](../frontend/index.html).
+Referencias actuales: [casos de uso de catálogo](../app/application/catalogo.py), [modelos de inventario](../app/infrastructure/modelos_inventario.py), [formularios](../frontend/index.html).
 
 ### 3. Reservas
 
@@ -74,7 +74,7 @@ Fuentes: [casos de uso de catálogo](../app/application/catalogo.py), [modelo de
 
 **Aceptación.** Dos personas solicitan la misma unidad con horarios cruzados. Una confirmación prevalece y la otra recibe un mensaje comprensible. Una reserva que termina sin entrega se presenta igual en el listado, en la ficha del usuario y en Reportes.
 
-Fuentes: [casos de uso de reservas](../app/application/reservas.py), [disponibilidad, cruce y cupo](../app/application/politicas.py), [pantalla de reservas](../frontend/app.js).
+Referencias actuales: [casos de uso de reservas](../app/application/reservas.py), [disponibilidad, cruce y cupo](../app/application/politicas.py), [pantalla de reservas](../frontend/reservas.js).
 
 ### 4. Préstamos y devoluciones
 
@@ -86,7 +86,7 @@ Fuentes: [casos de uso de reservas](../app/application/reservas.py), [disponibil
 
 **Aceptación.** Entregar desde la reserva seleccionada, ver cómo cambia el inventario, dejar vencer el préstamo y registrar una devolución con accesorio faltante y destino mantenimiento. Comparar la interfaz con el estado persistido.
 
-Fuentes: [operaciones de préstamo](../app/application/prestamos.py), [esquema de devolución](../app/application/schemas.py), [columna de condición](../app/infrastructure/models.py), [interfaz](../frontend/modulos.js).
+Referencias actuales: [operaciones de préstamo](../app/application/prestamos.py), [esquema de devolución](../app/application/esquemas.py), [modelos de préstamos](../app/infrastructure/modelos_prestamos.py), [interfaz](../frontend/prestamos.js).
 
 ### 5. Políticas
 
@@ -109,7 +109,7 @@ Fuentes: [reglas actuales](13-politicas-y-guia-de-uso.md), [publicación y selec
 
 **Aceptación.** Buscar un estudiante, elegir un semestre, registrar una matrícula y consultar sus datos en la misma ficha. Una matrícula duplicada devuelve un mensaje claro y conserva la selección.
 
-Fuentes: [operaciones académicas](../app/application/academico.py), [esquemas académicos](../app/application/schemas_academicos.py), [interfaz](../frontend/modulos.js).
+Referencias actuales: [operaciones académicas](../app/application/academico.py), [esquemas académicos](../app/application/esquemas_academicos.py), [interfaz](../frontend/academico.js).
 
 ### 7. Reportes y seguimiento
 
@@ -146,7 +146,7 @@ Fuentes: [guía vigente de Reportes](15-reportes-y-exposicion.md), [ruta](../app
 | Integración continua | Añadir comprobaciones de Ruff, formato, mypy y pytest en la rama de integración. Complementar SQLite con una suite pequeña de PostgreSQL para longitudes, restricciones, bloqueos, concurrencia y migraciones. |
 | Operación | Registrar eventos útiles para diagnosticar una operación sin exponer contraseñas ni motivos privados en registros de acceso. Preparar respaldo y verificar recuperación antes del piloto. |
 
-Fuentes: [sesiones y arranque](../app/infrastructure/database.py), [validación de esquema](../app/infrastructure/schema.py), [migraciones](../migrations/versions/), [datos demo](../app/application/datos_demo.py), [pruebas actuales](../tests/conftest.py).
+Referencias actuales: [sesiones y arranque](../app/infrastructure/base_datos.py), [validación de esquema](../app/infrastructure/esquema.py), [migraciones históricas](../migrations/versions/), [datos demo](../app/application/datos_demo.py), [pruebas](../tests/conftest.py).
 
 ## Pruebas de aceptación y prioridades
 

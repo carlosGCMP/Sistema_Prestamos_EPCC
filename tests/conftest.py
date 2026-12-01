@@ -7,13 +7,13 @@ from sqlalchemy import create_engine, event, inspect, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import app.infrastructure.models  # noqa: F401
+import app.infrastructure.modelos  # noqa: F401
 import app.main as main
-from app.application.basic_use_cases import create_person
-from app.application.schemas import PersonCreate
-from app.infrastructure import database
-from app.infrastructure.database import Base
-from app.infrastructure.models import ItemType
+from app.application.esquemas import AltaPersona
+from app.application.usuarios import crear_persona
+from app.infrastructure import base_datos
+from app.infrastructure.base_datos import Base
+from app.infrastructure.modelos import TipoBien
 
 
 @pytest.fixture
@@ -40,10 +40,10 @@ def session_factory() -> Generator[sessionmaker[Session]]:
         def activar_claves_foraneas(conexion, _registro):  # type: ignore[no-untyped-def]
             conexion.execute("PRAGMA foreign_keys=ON")
 
-    database.inicializar_base_datos(engine)
+    base_datos.inicializar_base_datos(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
     with factory.begin() as sesion:
-        sesion.add(ItemType(name="Tipo de prueba"))
+        sesion.add(TipoBien(nombre="Tipo de prueba"))
     try:
         yield factory
     finally:
@@ -57,9 +57,9 @@ def client(
 ) -> Generator[TestClient]:
     engine = session_factory.kw["bind"]
     # Reutiliza la inicialización y la transacción reales en la base de prueba.
-    monkeypatch.setattr(database, "crear_sesion", session_factory)
+    monkeypatch.setattr(base_datos, "crear_sesion", session_factory)
     monkeypatch.setattr(
-        main, "inicializar_base_datos", lambda: database.inicializar_base_datos(engine)
+        main, "inicializar_base_datos", lambda: base_datos.inicializar_base_datos(engine)
     )
     with TestClient(main.app) as test_client:
         yield test_client
@@ -70,31 +70,31 @@ def flujo_basico(client: TestClient, session_factory: sessionmaker[Session]) -> 
     """Prepara usuarios y catálogo con los mismos contratos que utiliza el navegador."""
     from datetime import date
 
-    from app.infrastructure.models import Person
+    from app.infrastructure.modelos import Persona
 
     with session_factory.begin() as sesion:
-        create_person(
+        crear_persona(
             sesion,
-            PersonCreate(
-                document_type="DNI",
-                document_number="87654321",
-                first_names="Ana",
-                last_names="Administradora",
-                institutional_email="admin@example.test",
-                role="PERSONAL_ADMINISTRATIVO",
-                is_admin=True,
-                school_affiliation="EPCC",
-                start_date=date.today(),
-                username="admin",
-                password="clave-administrativa-prueba",
+            AltaPersona(
+                tipo_documento="DNI",
+                numero_documento="87654321",
+                nombres="Ana",
+                apellidos="Administradora",
+                correo_institucional="admin@example.test",
+                rol="PERSONAL_ADMINISTRATIVO",
+                es_admin=True,
+                afiliacion="EPCC",
+                fecha_inicio=date.today(),
+                usuario="admin",
+                contrasena="clave-administrativa-prueba",
             ),
             None,
         )
-    login = client.post(
+    iniciar_sesion = client.post(
         "/auth/token", data={"username": "admin", "password": "clave-administrativa-prueba"}
     )
-    assert login.status_code == 200, login.text
-    admin = "Bearer " + login.json()["access_token"]
+    assert iniciar_sesion.status_code == 200, iniciar_sesion.text
+    admin = "Bearer " + iniciar_sesion.json()["access_token"]
     encabezado = {"Authorization": admin}
 
     def crear(ruta: str, datos: dict) -> dict:  # type: ignore[type-arg]
@@ -138,17 +138,17 @@ def flujo_basico(client: TestClient, session_factory: sessionmaker[Session]) -> 
             "semester": 5,
         },
     )
-    login = client.post(
+    iniciar_sesion = client.post(
         "/auth/token", data={"username": "estudiante", "password": "clave-estudiantil-prueba"}
     )
-    assert login.status_code == 200, login.text
+    assert iniciar_sesion.status_code == 200, iniciar_sesion.text
     with session_factory() as sesion:
-        persona = sesion.get(Person, int(estudiante["id"]))
-        assert persona is not None and persona.applicant is not None
-        solicitante = str(persona.applicant.id)
+        persona = sesion.get(Persona, int(estudiante["id"]))
+        assert persona is not None and persona.solicitante is not None
+        solicitante = str(persona.solicitante.id)
     return {
         "admin": admin,
-        "estudiante": "Bearer " + login.json()["access_token"],
+        "estudiante": "Bearer " + iniciar_sesion.json()["access_token"],
         "unidad": unidad["id"],
         "tipo": tipo["id"],
         "categoria": categoria["id"],

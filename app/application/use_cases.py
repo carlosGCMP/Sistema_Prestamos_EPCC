@@ -1,5 +1,11 @@
 """Compatibilidad con imports anteriores; la lógica está separada por módulo."""
 
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from app.application.basic_use_cases import UseCaseError as UseCaseError
+from app.application.basic_use_cases import audit as audit
 from app.application.basic_use_cases import (
     cancel_reservation as cancel_reservation,
 )
@@ -24,8 +30,6 @@ from app.application.basic_use_cases import (
 from app.application.basic_use_cases import (
     new_unit as new_unit,
 )
-from app.application.comun import UseCaseError as UseCaseError
-from app.application.comun import audit as audit
 from app.application.politicas import asegurar_sin_cruces
 from app.application.prestamos import devolver as return_loan
 from app.application.prestamos import entregar as create_loan
@@ -47,5 +51,7 @@ __all__ = [
 ]
 
 
-def ensure_no_unit_conflict(session, unit_id, starts_at, ends_at):  # type: ignore[no-untyped-def]
+def ensure_no_unit_conflict(
+    session: Session, unit_id: int, starts_at: datetime, ends_at: datetime
+) -> None:
     asegurar_sin_cruces(session, unit_id, starts_at, ends_at)

@@ -1,17 +1,15 @@
 # Funcionamiento completo del Sistema de Préstamos EPCC
 
-Grupo 04 · Examen final · Alcance de ocho módulos
+Alcance vigente de los ocho módulos
 
 ## 1. Preparar y abrir el sistema
 
-La instancia de evaluación en este equipo está en [localhost:8002](http://127.0.0.1:8002/). La [guía de entrega](20-guia-entrega-examen-final.md) indica cómo armar el ZIP y qué evidencia mostrar. La [preparación de la base de evaluación](18-evaluacion-entrega.md#preparar-la-base-de-evaluación) permite generar datos ficticios en otra instalación. El padrón de 49 alumnos se encuentra en la instancia local preparada para el examen.
-
-Para iniciar la aplicación desde el código:
-
-1. Activar un entorno Python 3.13 e instalar el proyecto con `python -m pip install -e '.[dev]'`.
-2. Levantar PostgreSQL. El archivo [docker-compose.demo.yml](../docker-compose.demo.yml) usa el puerto local 5434 para la demo.
-3. Configurar `DATABASE_URL` según la base elegida y ejecutar `python -m uvicorn app.main:app --port 8002`.
-4. Abrir [la interfaz](http://127.0.0.1:8002/), [Swagger](http://127.0.0.1:8002/docs) y, para comprobar la conexión, [salud de la base](http://127.0.0.1:8002/health/ready). Las credenciales ficticias están en [Datos demo](datos-demo.md).
+Sigue el [inicio rápido](../README.md#inicio-rápido) para instalar el proyecto e
+iniciar FastAPI y PostgreSQL. La [interfaz](http://127.0.0.1:8000/),
+[Swagger](http://127.0.0.1:8000/docs) y [estado de la base](http://127.0.0.1:8000/health/ready)
+se sirven desde FastAPI. Para ensayar con datos ficticios usa la [demo aislada](datos-demo.md);
+el puerto y el padrón citados en la [entrega del examen](20-guia-entrega-examen-final.md)
+corresponden a esa instalación de evaluación.
 
 En Swagger, **Authorize** permite obtener un token con una cuenta de la instancia. Las rutas protegidas usan `Authorization: Bearer <token>`. `POST /auth/token` recibe usuario y contraseña como formulario URL-encoded. Las demás altas, ediciones y decisiones suelen recibir JSON. Inicia con `GET /me` para confirmar la identidad y los permisos del token.
 
@@ -37,11 +35,11 @@ sequenceDiagram
 
 | Capa | Qué revisar primero |
 | --- | --- |
-| Interfaz | [HTML](../frontend/index.html) define formularios y diálogos. [app.js](../frontend/app.js) controla sesión, navegación, peticiones y módulos principales. Los formularios nativos validan campos requeridos antes de enviar. |
-| API | [main.py](../app/main.py) monta el frontend y los routers. [routes.py](../app/api/routes.py), [modulos.py](../app/api/modulos.py), [reportes.py](../app/api/reportes.py) y [sanciones.py](../app/api/sanciones.py) conectan HTTP con los casos de uso. |
-| Validaciones y permisos | [schemas.py](../app/application/schemas.py) y [schemas_academicos.py](../app/application/schemas_academicos.py) controlan el formato. [security.py](../app/core/security.py) valida el token, la versión de sesión y la atribución administrativa. |
+| Interfaz | [HTML](../frontend/index.html) define formularios y diálogos. [aplicacion.js](../frontend/aplicacion.js) coordina sesión, navegación y llamadas a la API. Cada módulo tiene su archivo JavaScript y comparte controles en [interfaz.js](../frontend/interfaz.js) y [formularios.js](../frontend/formularios.js). |
+| API | [main.py](../app/main.py) sirve la interfaz. [rutas.py](../app/api/rutas.py) reúne los ocho enrutadores de `app/api/`, que conectan HTTP con los casos de uso. |
+| Validaciones y permisos | [esquemas.py](../app/application/esquemas.py) y [esquemas_academicos.py](../app/application/esquemas_academicos.py) controlan el formato. Los alias mantienen los campos públicos. [seguridad.py](../app/core/seguridad.py) valida el token, la versión de sesión y la atribución administrativa. |
 | Negocio | Cada archivo de `app/application/` agrupa las reglas de un módulo. [comun.py](../app/application/comun.py) comparte horario, acceso a filas y auditoría. |
-| Persistencia | [database.py](../app/infrastructure/database.py) inicializa y maneja sesiones. [models.py](../app/infrastructure/models.py) reexporta modelos ORM por dominio. Los SQL de referencia están en [base de datos](../base%20de%20datos). |
+| Persistencia | [base_datos.py](../app/infrastructure/base_datos.py) inicializa la base y maneja las sesiones. [modelos.py](../app/infrastructure/modelos.py) reexporta los modelos ORM por dominio. Los SQL de referencia están en [base de datos](../base%20de%20datos). |
 
 La interfaz ayuda con mensajes y controles. La API vuelve a validar cualquier operación, incluso cuando se ejecuta desde Swagger. Un `401` indica acceso sin sesión válida. Un `403` indica permiso insuficiente o prohibición de una política. Un `409` señala un conflicto con el estado actual. Un `422` indica datos o fechas inválidos.
 
@@ -50,7 +48,7 @@ La interfaz ayuda con mensajes y controles. La API vuelve a validar cualquier op
 ### Usuarios y acceso
 
 - **Frontend.** Iniciar sesión y abrir **Usuarios** como administrador. Registrar persona y cuenta, elegir el rol base y completar el perfil correspondiente. Buscar por nombre, CUI o código. Usar **Editar datos**, **Cambiar rol** o **Desactivar** desde la fila.
-- **Backend.** `POST /auth/token`, `POST /auth/logout`, `GET /me`, `GET/POST /people`, `PATCH /people/{id}`, `PATCH /people/{id}/role` y `POST /people/{id}/deactivate`. El frontend vive en [app.js](../frontend/app.js) y [consolidacion.js](../frontend/consolidacion.js). [usuarios.py](../app/application/usuarios.py) crea persona, cuenta, solicitante y perfil en una sesión. El cambio de rol invalida las sesiones anteriores. La baja protege al último administrador activo.
+- **Backend.** `POST /auth/token`, `POST /auth/logout`, `GET /me`, `GET/POST /people`, `PATCH /people/{id}`, `PATCH /people/{id}/role` y `POST /people/{id}/deactivate`. [usuarios.js](../frontend/usuarios.js) reúne los formularios. [usuarios.py](../app/application/usuarios.py) crea persona, cuenta, solicitante y perfil en una sesión. El cambio de rol invalida las sesiones anteriores. La baja protege al último administrador activo.
 - **Base.** `persona`, `cuenta`, `solicitante`, perfiles y `administrador`. El rol base indica el perfil. La fila de `administrador` vincula a una cuenta con la atribución administrativa. Las contraseñas se conservan como hash Argon2.
 
 ### Catálogo e Inventario
@@ -62,14 +60,14 @@ La interfaz ayuda con mensajes y controles. La API vuelve a validar cualquier op
 ### Reservas
 
 - **Frontend.** Como estudiante o docente, elegir inicio y fin en hora de Lima, buscar disponibilidad, elegir la unidad y escribir el uso previsto. En administración, abrir **Reservas** para confirmar o rechazar. **Vencida sin revisión** permite al titular pedir otro intervalo y al administrador rechazar con motivo.
-- **Backend.** `GET/POST /reservations`, `POST /reservations/{id}/decision` y `POST /reservations/{id}/cancel`. [reservas.py](../app/application/reservas.py) crea el intento pendiente. Al confirmar bloquea las filas relevantes, comprueba otra vez horario, vigencia, disponibilidad, cupo y cruces, y registra la aprobación. El plazo termina exactamente al inicio solicitado. El titular puede cancelar antes de ese inicio.
+- **Backend.** `GET/POST /reservations`, `POST /reservations/{id}/decision` y `POST /reservations/{id}/cancel`. [reservas.py](../app/application/reservas.py) crea la solicitud pendiente. Al confirmar bloquea las filas relevantes, vuelve a comprobar horario, vigencia, disponibilidad, cupo y cruces, y registra la aprobación. El plazo de confirmación termina al inicio solicitado. El titular puede cancelar antes de ese inicio. `prioritize=true` ordena la bandeja por pendientes próximas y entregas vigentes antes del historial; `phase=EN_CURSO` filtra las reservas para el formulario de entrega antes de aplicar el límite.
 - **Base.** `solicitud_de_reserva` conserva el historial. Al confirmar se crea `registro_de_reserva`; la auditoría conserva la política aprobada. `SIN_REVISION` y `SIN_ENTREGA` son fases calculadas a partir del estado y las fechas.
 - **Caso límite.** Dos solicitudes pendientes pueden coincidir. Solo una confirmación obtiene el intervalo. Si una reserva termina a las 11:00, la siguiente puede iniciar a las 11:00.
 
 ### Préstamos y devoluciones
 
 - **Frontend.** Como administrador, abrir una reserva confirmada y vigente con **Registrar entrega**. Confirmar la fecha de devolución, modalidad, condición y accesorios. Desde **Préstamos**, elegir **Devolver**, completar condición, accesorios y destino. Indicar la hora efectiva en Lima si el registro se hace después de la recepción.
-- **Backend.** `GET/POST /loans` y `POST /loans/{id}/return`. [modulos.js](../frontend/modulos.js) envía los datos y [prestamos.py](../app/application/prestamos.py) confirma la entrega o devolución. La entrega exige una reserva vigente y un vencimiento dentro de lo aprobado. La devolución exige hora hábil, no anterior a la entrega ni posterior al momento de registrar. Un préstamo vencido permanece abierto.
+- **Backend.** `GET/POST /loans`, `GET /loans/overview` y `POST /loans/{id}/return`. [prestamos.js](../frontend/prestamos.js) envía los datos y [prestamos.py](../app/application/prestamos.py) registra la entrega o devolución. La entrega exige una reserva vigente y un vencimiento dentro de lo aprobado. La devolución exige hora hábil, no anterior a la entrega ni posterior al momento de registrar. Un préstamo vencido permanece abierto.
 - **Base.** La entrega escribe `prestamo`, `prestamo_aprobado_de_reserva`, `entrega_del_prestamo` y `registro_bienes_fisicos_prestamo`. Actualiza la reserva a atendida y la unidad a prestada. La devolución crea `devolucion_del_prestamo`, cierra el préstamo y actualiza la unidad. El índice de préstamos abiertos impide dos préstamos abiertos para el mismo bien.
 
 ### Políticas
@@ -101,8 +99,8 @@ La interfaz ayuda con mensajes y controles. La API vuelve a validar cualquier op
 - **Arranque.** `inicializar_base_datos()` verifica la conectividad y el esquema y crea las tablas faltantes. Registra catálogos y semillas. Para bases existentes, la compatibilidad del esquema se valida antes de operar. El arranque habitual crea tablas faltantes mediante los modelos SQLAlchemy.
 - **Sesión.** La dependencia `obtener_sesion()` comparte una sesión dentro de una petición. El commit confirma todos los cambios de la operación. Un error revierte esos cambios. `flush()` sincroniza cambios para poder obtener identificadores durante la transacción.
 - **Integridad.** Claves foráneas vinculan cuenta, solicitante, unidad, reserva y préstamo. Las reservas concurrentes se deciden bajo bloqueo y nuevo cálculo de cruces. La trazabilidad se guarda en `registro_auditoria` e `historial_de_cambios`.
-- **Tipos.** Los identificadores `BIGINT` se devuelven como texto en JSON. Los horarios con zona se almacenan y comparan como instantes, y la interfaz los muestra en hora de Lima. La base local verificada contiene 45 tablas. Los ocho módulos de evaluación constituyen el alcance funcional.
-- **Datos de examen.** El ZIP contiene código y datos ficticios reproducibles mediante `python -m app.cargar_demo --evaluacion`. La instancia local conserva los 49 alumnos importados con datos complementarios de prueba. Presentar esa instancia al demostrar el padrón.
+- **Tipos.** El esquema contiene 45 tablas. Los identificadores `BIGINT` se devuelven como texto en JSON. Los horarios con zona se almacenan y comparan como instantes, y la interfaz los muestra en hora de Lima.
+- **Datos de evaluación.** La [demo aislada](datos-demo.md) explica cómo cargar datos ficticios reproducibles mediante `python -m app.cargar_demo --evaluacion`.
 
 Para observar los conteos con una consulta de lectura en PostgreSQL:
 
@@ -122,4 +120,13 @@ WHERE p.estado IN ('ACTIVO', 'VENCIDO') AND u.estado = 'PRESTADA';
 
 Haz un recorrido completo con una cuenta ficticia de cada rol. Sigue una acción en la pestaña **Red** del navegador, ubica su ruta en Swagger, abre el caso de uso y comprueba el resultado desde Reportes o una consulta SQL de lectura. Para la entrega y devolución, usa un bien distinto a los cinco que acreditan el requisito de artículos prestados.
 
-La revisión confirmó que la interfaz y el servidor aplican los límites de horario, el control de concurrencia y las reglas de los formularios revisados. Quedan por acordar la corrección de políticas programadas, el tratamiento de solicitudes pendientes cuando se impone un bloqueo y el cierre de reservas ya en curso cuando se desactiva al titular. La evaluación del equipo requiere registrar el ensayo de cada integrante y completar las actividades que no figuran en Git. Consulta la [revisión funcional](19-revision-funcional-consolidacion.md) y la [verificación de formularios](21-verificacion-frontend.md).
+Queda por acordar cómo corregir políticas programadas y si la fecha de fin de
+vinculación debe limitar el acceso de una cuenta activa. El código aplica el
+bloqueo de sanciones a las nuevas solicitudes y a la confirmación de las
+pendientes. Al desactivar a un titular se cancelan sus reservas pendientes o
+confirmadas cuyo intervalo aún no termina; los préstamos abiertos conservan
+su devolución. Los listados generales de Reservas y Sanciones siguen limitados;
+la bandeja de entregas filtra antes de aplicar su límite y el seguimiento de
+Reportes ofrece paginación. La [revisión funcional](19-revision-funcional-consolidacion.md)
+y la [verificación de formularios](21-verificacion-frontend.md) documentan
+el comportamiento observado en versiones anteriores.

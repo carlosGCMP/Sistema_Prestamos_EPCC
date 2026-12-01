@@ -1,90 +1,93 @@
-import { addBadge, botonAccion, fillSelect, makeCell, requiredText, showToast } from "./ui.js?v=7";
+import { leerAccesorios } from "./formularios.js?v=8";
+import {
+  agregarCelda, botonAccion, llenarSelector, mostrarAviso, mostrarEstado, textoRecortado,
+} from "./interfaz.js?v=8";
 
-export function crearInventario({ request, submitJsonForm, isAdmin, puedeSolicitar, abrirReserva, abrirSeguimiento }) {
-  async function loadInventory() {
-    const administrar = isAdmin();
-    const [types, categories, freeCards] = await Promise.all([
-      request("/inventory/types"),
-      administrar ? request("/inventory/categories") : [],
-      administrar ? request("/inventory/items?without_unit=true") : [],
+export function crearInventario({ solicitarApi, enviarFormularioJson, esAdministrador, puedeSolicitar, abrirReserva, abrirSeguimiento }) {
+  async function cargarInventario() {
+    const administrar = esAdministrador();
+    const [tipos, categorias, fichasSinUnidad] = await Promise.all([
+      solicitarApi("/inventory/types"),
+      administrar ? solicitarApi("/inventory/categories") : [],
+      administrar ? solicitarApi("/inventory/items?without_unit=true") : [],
     ]);
-    await buscarUnidades(types);
+    await buscarUnidades(tipos);
     if (!administrar) return;
-    const tiposActivos = new Map(types.filter((tipo) => tipo.active).map((tipo) => [tipo.id, tipo.name]));
-    const categoriasActivas = categories.filter((categoria) => categoria.active && tiposActivos.has(categoria.item_type_id));
+    const tiposActivos = new Map(tipos.filter((tipo) => tipo.active).map((tipo) => [tipo.id, tipo.name]));
+    const categoriasActivas = categorias.filter((categoria) => categoria.active && tiposActivos.has(categoria.item_type_id));
     const alta = document.querySelector("#inventory-quick");
-    fillSelect(alta.elements.category_id, categoriasActivas, (categoria) => `${tiposActivos.get(categoria.item_type_id)} · ${categoria.name}`, "Selecciona categoría");
+    llenarSelector(alta.elements.category_id, categoriasActivas, (categoria) => `${tiposActivos.get(categoria.item_type_id)} · ${categoria.name}`, "Selecciona categoría");
     alta.querySelector('button[type="submit"]').disabled = categoriasActivas.length === 0;
     document.querySelector("#inventory-category-help").hidden = categoriasActivas.length > 0;
     const clasificacion = document.querySelector("#category-form");
-    fillSelect(clasificacion.elements.item_type_id, types.filter((tipo) => tipo.active), (tipo) => tipo.name, "Selecciona tipo");
+    llenarSelector(clasificacion.elements.item_type_id, tipos.filter((tipo) => tipo.active), (tipo) => tipo.name, "Selecciona tipo");
     clasificacion.querySelector('button[type="submit"]').disabled = tiposActivos.size === 0;
-    document.querySelector("#complete-card").hidden = freeCards.length === 0;
-    fillSelect(document.querySelector('#unit-form [name="item_card_id"]'), freeCards, (ficha) => {
-      const categoria = categories.find((entrada) => entrada.id === ficha.category_id);
+    document.querySelector("#complete-card").hidden = fichasSinUnidad.length === 0;
+    llenarSelector(document.querySelector('#unit-form [name="item_card_id"]'), fichasSinUnidad, (ficha) => {
+      const categoria = categorias.find((entrada) => entrada.id === ficha.category_id);
       const tipo = tiposActivos.get(ficha.item_type_id);
       return [ficha.name, tipo, categoria?.name].filter(Boolean).join(" · ");
     }, "Selecciona ficha sin unidad");
   }
 
-  async function buscarUnidades(types) {
+  async function buscarUnidades(tipos) {
     const campo = document.querySelector("#inventory-search");
     const texto = campo.value.trim();
     const consulta = texto ? "?search=" + encodeURIComponent(texto) : "";
-    const unidades = await request("/inventory/units" + consulta);
-    if (campo.value.trim() === texto) renderUnits(unidades, types);
+    const unidades = await solicitarApi("/inventory/units" + consulta);
+    if (campo.value.trim() === texto) mostrarUnidades(unidades, tipos);
   }
 
   document.querySelector("#inventory-filter").addEventListener("submit", (evento) => {
     evento.preventDefault();
-    request("/inventory/types")
+    solicitarApi("/inventory/types")
       .then(buscarUnidades)
-      .catch((error) => showToast(error.message, true));
+      .catch((error) => mostrarAviso(error.message, true));
   });
 
-  function renderUnits(units, types) {
-    const body = document.querySelector("#units-table");
-    body.replaceChildren();
-    for (const unit of units) {
-      const row = document.createElement("tr");
-      makeCell(row, unit.inventory_code);
-      const tipo = types.find((entry) => entry.id === unit.item_type_id);
-      makeCell(row, unit.item_name).title = tipo?.name || "";
-      makeCell(row, unit.location);
-      makeCell(row, unit.condition);
-      addBadge(makeCell(row, ""), unit.state);
-      if (isAdmin()) {
-        makeCell(row, unit.serial_number);
-        makeCell(row, unit.acquisition_date);
+  function mostrarUnidades(unidades, tipos) {
+    const cuerpo = document.querySelector("#units-table");
+    cuerpo.replaceChildren();
+    for (const ejemplar of unidades) {
+      const fila = document.createElement("tr");
+      agregarCelda(fila, ejemplar.inventory_code);
+      const tipo = tipos.find((entrada) => entrada.id === ejemplar.item_type_id);
+      agregarCelda(fila, ejemplar.item_name).title = tipo?.name || "";
+      agregarCelda(fila, ejemplar.location);
+      agregarCelda(fila, ejemplar.condition);
+      mostrarEstado(agregarCelda(fila, ""), ejemplar.state);
+      if (esAdministrador()) {
+        agregarCelda(fila, ejemplar.serial_number);
+        agregarCelda(fila, ejemplar.acquisition_date);
       }
-      if (isAdmin() || puedeSolicitar()) {
-        const acciones = makeCell(row, "");
-        if (puedeSolicitar() && tipo?.active && tipo.lendable && unit.state === "DISPONIBLE") {
+      if (esAdministrador() || puedeSolicitar()) {
+        const acciones = agregarCelda(fila, "");
+        if (puedeSolicitar() && tipo?.active && tipo.lendable && ejemplar.state === "DISPONIBLE") {
           acciones.append(botonAccion("Reservar", () => {
-            abrirReserva(unit);
+            abrirReserva(ejemplar);
           }));
         }
-        if (isAdmin()) {
-          acciones.append(botonAccion("Seguimiento", () => abrirSeguimiento(unit)));
-          acciones.append(botonAccion("Registrar otro ejemplar", () => repetirBien(unit)));
-          if (["DISPONIBLE", "MANTENIMIENTO"].includes(unit.state)) {
-            acciones.append(botonAccion("Cambiar estado", () => editarUnidad(unit)));
+        if (esAdministrador()) {
+          acciones.append(botonAccion("Seguimiento", () => abrirSeguimiento(ejemplar)));
+          acciones.append(botonAccion("Registrar otro ejemplar", () => repetirBien(ejemplar)));
+          if (["DISPONIBLE", "MANTENIMIENTO"].includes(ejemplar.state)) {
+            acciones.append(botonAccion("Cambiar estado", () => editarUnidad(ejemplar)));
           }
         }
       }
-      body.append(row);
+      cuerpo.append(fila);
     }
-    document.querySelector("#units-empty").hidden = units.length > 0;
+    document.querySelector("#units-empty").hidden = unidades.length > 0;
   }
 
-  function datosUnidad(data) {
+  function datosUnidad(datos) {
     const campos = {};
     for (const clave of ["inventory_code", "location", "serial_number", "custody", "condition", "acquisition_date"]) {
-      const valor = data.get(clave)?.trim();
+      const valor = datos.get(clave)?.trim();
       if (valor) campos[clave] = valor;
     }
-    const accesorios = data.get("accessories");
-    if (accesorios) campos.accessories = accesorios.split(",").map((item) => item.trim()).filter(Boolean);
+    const accesorios = datos.get("accessories");
+    if (accesorios) campos.accessories = leerAccesorios(accesorios);
     return campos;
   }
 
@@ -99,31 +102,31 @@ export function crearInventario({ request, submitJsonForm, isAdmin, puedeSolicit
   }
   alta.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    submitJsonForm(alta, "/inventory/register", (data) => {
-      const valor = (key) => String(data.get(key) || "").trim();
+    enviarFormularioJson(alta, "/inventory/register", (datos) => {
+      const valor = (clave) => String(datos.get(clave) || "").trim();
       return {
-        item: { category_id: data.get("category_id"), name: valor("name"), description: valor("description") || null },
-        unit: datosUnidad(data),
+        item: { category_id: datos.get("category_id"), name: valor("name"), description: valor("description") || null },
+        unit: datosUnidad(datos),
       };
-    }, "Bien registrado.", loadInventory);
+    }, "Bien registrado.", cargarInventario);
   });
 
   const fichaExistente = document.querySelector("#unit-form");
   fichaExistente.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    submitJsonForm(fichaExistente, "/inventory/units", (data) => ({
-      item_card_id: data.get("item_card_id"), ...datosUnidad(data),
-    }), "Unidad registrada.", loadInventory);
+    enviarFormularioJson(fichaExistente, "/inventory/units", (datos) => ({
+      item_card_id: datos.get("item_card_id"), ...datosUnidad(datos),
+    }), "Unidad registrada.", cargarInventario);
   });
 
   const dialogoUnidad = document.querySelector("#unit-editor");
   const estado = document.querySelector("#unit-state-form");
   let unidad = null;
-  function editarUnidad(unit) {
-    unidad = unit;
+  function editarUnidad(ejemplar) {
+    unidad = ejemplar;
     estado.reset();
-    estado.elements.state.value = unit.state;
-    dialogoUnidad.querySelector("h2").textContent = `Estado de ${unit.inventory_code}`;
+    estado.elements.state.value = ejemplar.state;
+    dialogoUnidad.querySelector("h2").textContent = `Estado de ${ejemplar.inventory_code}`;
     document.querySelector("#unit-state-message").textContent = "";
     dialogoUnidad.showModal();
   }
@@ -132,31 +135,31 @@ export function crearInventario({ request, submitJsonForm, isAdmin, puedeSolicit
     const boton = estado.querySelector('[type="submit"]');
     boton.disabled = true;
     try {
-      await request(`/inventory/units/${unidad.id}/state`, {
+      await solicitarApi(`/inventory/units/${unidad.id}/state`, {
         method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(estado))),
       });
       dialogoUnidad.close();
-      await loadInventory();
-      showToast("Estado actualizado.");
+      await cargarInventario();
+      mostrarAviso("Estado actualizado.");
     } catch (error) {
       document.querySelector("#unit-state-message").textContent = error.message;
     } finally { boton.disabled = false; }
   });
 
-  document.querySelector("#category-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    submitJsonForm(form, "/inventory/categories", (data) => ({ item_type_id: data.get("item_type_id"), name: requiredText(data, "name"), description: requiredText(data, "description") || null }), "Categoría creada.", loadInventory);
+  document.querySelector("#category-form").addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    const formulario = evento.currentTarget;
+    enviarFormularioJson(formulario, "/inventory/categories", (datos) => ({ item_type_id: datos.get("item_type_id"), name: textoRecortado(datos, "name"), description: textoRecortado(datos, "description") || null }), "Categoría creada.", cargarInventario);
   });
-  document.querySelector("#type-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    submitJsonForm(form, "/inventory/types", (data) => ({ name: requiredText(data, "name"), lendable: data.get("lendable") === "on" }), "Tipo de bien creado.", loadInventory);
+  document.querySelector("#type-form").addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    const formulario = evento.currentTarget;
+    enviarFormularioJson(formulario, "/inventory/types", (datos) => ({ name: textoRecortado(datos, "name"), lendable: datos.get("lendable") === "on" }), "Tipo de bien creado.", cargarInventario);
   });
   function limpiar() {
     for (const formulario of document.querySelectorAll("#inventory-view form")) formulario.reset();
     unidad = null;
   }
 
-  return { cargar: loadInventory, limpiar };
+  return { cargar: cargarInventario, limpiar };
 }

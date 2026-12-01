@@ -7,13 +7,13 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.application.comun import UseCaseError
+from app.application.comun import ErrorCasoUso
 from app.application.datos_demo import USUARIOS_DEMO, USUARIOS_EVALUACION, crear_datos
 from app.bootstrap_admin import explicar_validacion
-from app.core.settings import get_settings
+from app.core.configuracion import obtener_configuracion
+from app.infrastructure.base_datos import Base, obtener_motor
 from app.infrastructure.catalogos import cargar_catalogos
-from app.infrastructure.database import Base, obtener_motor
-from app.infrastructure.schema import validar_esquema
+from app.infrastructure.esquema import validar_esquema
 from app.infrastructure.seguridad_demo import (
     VERSION_DEMO,
     CargaDemoRechazada,
@@ -46,7 +46,7 @@ def cargar_demo(motor: Engine, *, evaluacion: bool = False) -> bool:
 def main(*, evaluacion: bool = False) -> None:
     motor: Engine | None = None
     try:
-        if get_settings().app_env != "development":
+        if obtener_configuracion().app_env != "development":
             raise CargaDemoRechazada("La demo solo está permitida con APP_ENV=development.")
         motor = obtener_motor()
         creada = cargar_demo(motor, evaluacion=evaluacion)
@@ -54,7 +54,7 @@ def main(*, evaluacion: bool = False) -> None:
         raise SystemExit(explicar_validacion(error, configuracion=True)) from None
     except CargaDemoRechazada as error:
         raise SystemExit(str(error)) from None
-    except (SQLAlchemyError, RuntimeError, UseCaseError):
+    except (SQLAlchemyError, RuntimeError, ErrorCasoUso):
         # No imprimir URLs, contraseñas, parámetros SQL ni datos de otras cuentas.
         raise SystemExit(
             "No se pudo cargar la demo. Revisa PostgreSQL y DATABASE_URL en .env. "

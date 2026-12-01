@@ -7,78 +7,86 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from app.application import politicas
-from app.application.comun import UseCaseError, ahora, instante_utc
-from app.application.schemas import Id, PolicyCreate, PolicyOut
-from app.core.security import AdminActor, MemberActor, SessionDep
+from app.application.comun import ErrorCasoUso, ahora, instante_utc
+from app.application.esquemas import AltaPolitica, Identificador, PoliticaSalida
+from app.core.seguridad import ActorAdministrador, ActorAutenticado, SesionPeticion
+from app.infrastructure.modelos import Persona, PoliticaPrestamo, Rol
 from app.infrastructure.modelos_sql import VersionDeLaPolitica
-from app.infrastructure.models import LoanPolicy, Person, Role
 
 router = APIRouter()
 
 
-@router.get("/policies", response_model=list[PolicyOut], tags=["políticas"])
+@router.get("/policies", response_model=list[PoliticaSalida], tags=["políticas"])
 def listar_politicas(
-    _actor: MemberActor,
-    sesion: SessionDep,
-    role: Role | None = None,
-    item_type_id: Id | None = None,
+    _actor: ActorAutenticado,
+    sesion: SesionPeticion,
+    role: Rol | None = None,
+    item_type_id: Identificador | None = None,
     current: bool = False,
     status: Literal["VIGENTE", "PROGRAMADA", "FINALIZADA"] | None = None,
-) -> list[PolicyOut]:
-    consulta = select(LoanPolicy)
+) -> list[PoliticaSalida]:
+    consulta = select(PoliticaPrestamo)
     if role is not None:
-        consulta = consulta.where(LoanPolicy.role == role)
+        consulta = consulta.where(PoliticaPrestamo.rol == role)
     if item_type_id is not None:
-        consulta = consulta.where(LoanPolicy.item_type_id == item_type_id)
+        consulta = consulta.where(PoliticaPrestamo.tipo_bien_id == item_type_id)
     instante = ahora()
     if status == "PROGRAMADA":
-        consulta = consulta.where(LoanPolicy.active.is_(True), LoanPolicy.valid_from > instante)
+        consulta = consulta.where(
+            PoliticaPrestamo.activo.is_(True), PoliticaPrestamo.vigente_desde > instante
+        )
     elif status == "FINALIZADA":
         consulta = consulta.where(
-            LoanPolicy.active.is_(False) | (LoanPolicy.valid_until <= instante)
+            PoliticaPrestamo.activo.is_(False) | (PoliticaPrestamo.vigente_hasta <= instante)
         )
     elif current or status == "VIGENTE":
         consulta = consulta.where(
-            LoanPolicy.active.is_(True),
-            LoanPolicy.valid_from <= instante,
-            LoanPolicy.valid_until.is_(None) | (LoanPolicy.valid_until > instante),
+            PoliticaPrestamo.activo.is_(True),
+            PoliticaPrestamo.vigente_desde <= instante,
+            PoliticaPrestamo.vigente_hasta.is_(None) | (PoliticaPrestamo.vigente_hasta > instante),
         )
     filas = sesion.scalars(
-        consulta.order_by(LoanPolicy.item_type_id, LoanPolicy.role, LoanPolicy.version)
+        consulta.order_by(
+            PoliticaPrestamo.tipo_bien_id, PoliticaPrestamo.rol, PoliticaPrestamo.version
+        )
     )
     return [politicas.salida_politica(sesion, fila) for fila in filas]
 
 
 @router.get("/policies/applicable", tags=["políticas"])
 def politica_aplicable(
-    item_type_id: Id,
-    actor: MemberActor,
-    sesion: SessionDep,
-    person_id: Id | None = None,
+    item_type_id: Identificador,
+    actor: ActorAutenticado,
+    sesion: SesionPeticion,
+    person_id: Identificador | None = None,
     starts_at: datetime | None = None,
 ) -> dict[str, Any]:
     persona = actor
     if person_id is not None and person_id != actor.id:
-        if not actor.is_admin:
-            raise UseCaseError(403, "Solo puedes consultar tu política")
-        objetivo = sesion.get(Person, person_id)
+        if not actor.es_admin:
+            raise ErrorCasoUso(403, "Solo puedes consultar tu política")
+        objetivo = sesion.get(Persona, person_id)
         if objetivo is None:
-            raise UseCaseError(404, "Persona no encontrada")
+            raise ErrorCasoUso(404, "Persona no encontrada")
         persona = objetivo
     politicas.validar_acceso(persona)
     instante = instante_utc(starts_at, "Fecha") if starts_at else ahora()
-    return politicas.buscar_politica_vigente(sesion, persona.role, item_type_id, instante)
+    return politicas.buscar_politica_vigente(sesion, persona.rol, item_type_id, instante)
 
 
-@router.post("/policies", response_model=PolicyOut, status_code=201, tags=["políticas"])
-def publicar_politica(datos: PolicyCreate, actor: AdminActor, sesion: SessionDep) -> PolicyOut:
+@router.post("/policies", response_model=PoliticaSalida, status_code=201, tags=["políticas"])
+def publicar_politica(
+    datos: AltaPolitica, actor: ActorAdministrador, sesion: SesionPeticion
+) -> PoliticaSalida:
     return politicas.salida_politica(sesion, politicas.publicar_politica(sesion, datos, actor))
 
 
 @router.get("/policies/{identificador}/history", tags=["políticas"])
-def historial_politica(identificador: Id, _actor: AdminActor, sesion: SessionDep) -> list[str]:
-    if sesion.get(LoanPolicy, identificador) is None:
-        raise UseCaseError(404, "Política no encontrada")
+def historial_politica(
+    identificador: Identificador, _actor: ActorAdministrador, sesion: SesionPeticion
+) -> list[str]:
+    if sesion.get(PoliticaPrestamo, identificador) is None:
+        raise ErrorCasoUso(404, "Política no encontrada")
     return list(
         sesion.scalars(
             select(VersionDeLaPolitica.contenido)

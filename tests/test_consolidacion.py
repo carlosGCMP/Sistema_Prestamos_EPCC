@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application import catalogo, consultas_prestamos, prestamos, reportes, reservas, usuarios
-from app.infrastructure.models import StudentProfile
+from app.infrastructure.modelos import EstadoReserva, PerfilEstudiante, Reserva
 
 LUNES = datetime(2026, 11, 23, 14, tzinfo=UTC)
 
@@ -435,8 +435,8 @@ def test_registro_estudiantil_con_cui_y_codigo_alternativo_opcional(
     assert alta.status_code == 201, alta.text
     assert alta.json()["cui"] == "20268888"
     with session_factory() as sesion:
-        perfil = sesion.get(StudentProfile, int(alta.json()["applicant_id"]))
-        assert perfil is not None and perfil.university_code == (codigo or "20268888")
+        perfil = sesion.get(PerfilEstudiante, int(alta.json()["applicant_id"]))
+        assert perfil is not None and perfil.codigo_universitario == (codigo or "20268888")
 
 
 def test_baja_resuelve_la_reserva_en_curso_sin_entrega(
@@ -512,6 +512,41 @@ def test_reportes_distingue_reserva_sin_entrega(
     assert resumen["reservas_por_estado"] == {"CONFIRMADA": 1}
 
 
+def test_bandeja_filtra_y_prioriza_antes_del_limite(
+    client: TestClient,
+    flujo_basico: dict[str, str],
+    session_factory: sessionmaker[Session],
+) -> None:
+    instante = datetime.now(UTC)
+    with session_factory.begin() as sesion:
+        vigente, proxima, posterior = [
+            Reserva(
+                solicitante_id=int(flujo_basico["solicitante"]),
+                unidad_id=int(flujo_basico["unidad"]),
+                inicio=instante + timedelta(hours=horas),
+                fin=instante + timedelta(hours=horas + 2),
+                uso_previsto="Probar la cola de trabajo",
+                estado=estado,
+            )
+            for horas, estado in [
+                (-1, EstadoReserva.CONFIRMADA),
+                (1, EstadoReserva.PENDIENTE),
+                (3, EstadoReserva.PENDIENTE),
+            ]
+        ]
+        sesion.add_all([vigente, proxima, posterior])
+
+    admin = {"Authorization": flujo_basico["admin"]}
+    for parametros, reserva in [
+        ({"limit": 1}, posterior),
+        ({"limit": 1, "prioritize": "true"}, proxima),
+        ({"limit": 1, "phase": "EN_CURSO"}, vigente),
+    ]:
+        respuesta = client.get("/reservations", params=parametros, headers=admin)
+        assert respuesta.status_code == 200, respuesta.text
+        assert [fila["id"] for fila in respuesta.json()] == [str(reserva.id)]
+
+
 @pytest.mark.skipif(not getenv("EPCC_TEST_POSTGRES_URL"), reason="Requiere PostgreSQL")
 def test_confirmaciones_concurrentes(client: TestClient, flujo_basico: dict[str, str]) -> None:
     alumno = auth(flujo_basico, "estudiante")
@@ -535,11 +570,11 @@ def test_confirmaciones_concurrentes(client: TestClient, flujo_basico: dict[str,
         },
     )
     assert otra_persona.status_code == 201, otra_persona.text
-    login = client.post(
+    iniciar_sesion = client.post(
         "/auth/token", data={"username": "docente", "password": "clave-docente-de-prueba"}
     )
-    assert login.status_code == 200, login.text
-    docente = {"Authorization": "Bearer " + login.json()["access_token"]}
+    assert iniciar_sesion.status_code == 200, iniciar_sesion.text
+    docente = {"Authorization": "Bearer " + iniciar_sesion.json()["access_token"]}
     inicio = Barrier(2, timeout=10)
 
     def solicitar(encabezado: dict[str, str]) -> str:
@@ -595,7 +630,7 @@ def test_entrega_y_devolucion_concurrentes(
         entregas = [
             ejecutor.submit(client.post, "/loans", headers=admin, json=entrega) for _ in range(2)
         ]
-        assert sorted(tarea.result().status_code for tarea in entregas) == [201, 409]
+    assert sorted(tarea.result().status_code for tarea in entregas) == [201, 409]
 
     prestamos_creados = client.get("/loans", headers=admin).json()
     assert len(prestamos_creados) == 1
@@ -609,7 +644,7 @@ def test_entrega_y_devolucion_concurrentes(
             ejecutor.submit(client.post, devolucion, headers=admin, json={"condition": "Bueno"})
             for _ in range(2)
         ]
-        assert sorted(tarea.result().status_code for tarea in devoluciones) == [200, 409]
+    assert sorted(tarea.result().status_code for tarea in devoluciones) == [200, 409]
 
     assert client.get("/loans", headers=admin).json()[0]["state"] == "DEVUELTO"
     assert client.get("/inventory/units", headers=admin).json()[0]["state"] == "DISPONIBLE"

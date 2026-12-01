@@ -3,217 +3,224 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.application.comun import UseCaseError, ahora, audit
-from app.application.reservas import cancel_reservation
-from app.application.schemas import PersonCreate, PersonEdit, RoleChange
-from app.core.security import hash_password
-from app.infrastructure.modelos_sql import PersonalAdministrativo
-from app.infrastructure.models import (
-    Account,
+from app.application.comun import ErrorCasoUso, ahora, registrar_auditoria
+from app.application.esquemas import AltaPersona, CambioRol, EdicionPersona
+from app.application.reservas import cancelar_reserva
+from app.core.seguridad import calcular_hash_contrasena, invalidar_sesiones
+from app.infrastructure.modelos import (
     Administrador,
-    Person,
-    PersonState,
-    Reservation,
-    ReservationState,
-    Role,
+    Cuenta,
+    EstadoPersona,
+    EstadoReserva,
+    PerfilDocente,
+    PerfilEstudiante,
+    Persona,
+    Reserva,
+    Rol,
     Solicitante,
-    StudentProfile,
-    TeacherProfile,
 )
+from app.infrastructure.modelos_sql import PersonalAdministrativo
 
 
-def create_person(session: Session, data: PersonCreate, actor: Person | None) -> Person:
-    person = Person(
-        cui=data.cui,
-        document_type=data.document_type,
-        document_number=data.document_number,
-        first_names=data.first_names or data.full_name,
-        last_names=data.last_names or "",
-        phone=data.phone,
-        institutional_email=data.institutional_email,
-        role=data.role,
-        school_affiliation=data.school_affiliation,
-        start_date=data.start_date,
-        end_date=data.end_date,
+def crear_persona(sesion: Session, datos: AltaPersona, actor: Persona | None) -> Persona:
+    persona = Persona(
+        cui=datos.cui,
+        tipo_documento=datos.tipo_documento,
+        numero_documento=datos.numero_documento,
+        nombres=datos.nombres or datos.nombre_completo,
+        apellidos=datos.apellidos or "",
+        telefono=datos.telefono,
+        correo_institucional=datos.correo_institucional,
+        rol=datos.rol,
+        afiliacion=datos.afiliacion,
+        fecha_inicio=datos.fecha_inicio,
+        fecha_fin=datos.fecha_fin,
     )
-    session.add(person)
-    session.flush()
+    sesion.add(persona)
+    sesion.flush()
 
-    person.account = Account(
-        person_id=person.id,
-        username=data.username,
-        password_hash=hash_password(data.password),
+    persona.cuenta = Cuenta(
+        persona_id=persona.id,
+        usuario=datos.usuario,
+        hash_contrasena=calcular_hash_contrasena(datos.contrasena),
     )
-    session.flush()
-    person.applicant = Solicitante(person_id=person.id, account_id=person.account.id)
-    if data.is_admin:
-        person.account.administrator = Administrador(account_id=person.account.id)
-    session.flush()
-    if data.role == Role.STUDENT:
-        session.add(
-            StudentProfile(
-                person_id=person.id,
-                applicant_id=person.applicant.id,
-                university_code=data.student_code or data.cui,
-                program=data.program,
-                semester=data.semester,
+    sesion.flush()
+    persona.solicitante = Solicitante(persona_id=persona.id, cuenta_id=persona.cuenta.id)
+    if datos.es_admin:
+        persona.cuenta.administrador = Administrador(cuenta_id=persona.cuenta.id)
+    sesion.flush()
+    if datos.rol == Rol.ESTUDIANTE:
+        sesion.add(
+            PerfilEstudiante(
+                persona_id=persona.id,
+                solicitante_id=persona.solicitante.id,
+                codigo_universitario=datos.codigo_estudiante or datos.cui,
+                programa=datos.programa,
+                semestre=datos.semestre,
             )
         )
-    elif data.role == Role.TEACHER:
-        session.add(
-            TeacherProfile(
-                person_id=person.id,
-                applicant_id=person.applicant.id,
-                institutional_code=data.teacher_code,
-                specialty=data.specialty,
-                department=data.department,
-                position=data.position,
+    elif datos.rol == Rol.DOCENTE:
+        sesion.add(
+            PerfilDocente(
+                persona_id=persona.id,
+                solicitante_id=persona.solicitante.id,
+                codigo_institucional=datos.codigo_docente,
+                especialidad=datos.especialidad,
+                departamento=datos.departamento,
+                cargo=datos.cargo,
             )
         )
     else:
-        session.add(
+        sesion.add(
             PersonalAdministrativo(
-                id_solicitante=person.applicant.id,
-                id_persona=person.id,
-                codigo_personal=data.staff_code or data.document_number,
-                departamento=data.department,
-                cargo=data.position,
+                id_solicitante=persona.solicitante.id,
+                id_persona=persona.id,
+                codigo_personal=datos.codigo_personal or datos.numero_documento,
+                departamento=datos.departamento,
+                cargo=datos.cargo,
             )
         )
-    audit(session, actor or person, "PERSONA_REGISTRADA", "Persona", person.id)
-    return person
+    registrar_auditoria(sesion, actor or persona, "PERSONA_REGISTRADA", "Persona", persona.id)
+    return persona
 
 
-def _persona_bloqueada(session: Session, person_id: int) -> Person:
-    person = session.scalar(
-        select(Person)
-        .where(Person.id == person_id)
+def _persona_bloqueada(sesion: Session, persona_id: int) -> Persona:
+    persona = sesion.scalar(
+        select(Persona)
+        .where(Persona.id == persona_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if person is None:
-        raise UseCaseError(404, "Persona no encontrada")
-    return person
+    if persona is None:
+        raise ErrorCasoUso(404, "Persona no encontrada")
+    return persona
 
 
-def deactivate_account(session: Session, person_id: int, actor: Person) -> Person:
+def desactivar_cuenta(sesion: Session, persona_id: int, actor: Persona) -> Persona:
     # Fijar el mismo orden de bloqueo evita que dos bajas simultáneas dejen cero administradores.
     administradores = list(
-        session.scalars(
-            select(Person)
+        sesion.scalars(
+            select(Persona)
             .where(
-                Person.active.is_(True),
-                Person.account.has((Account.status == "activa") & Account.administrator.has()),
+                Persona.activo.is_(True),
+                Persona.cuenta.has((Cuenta.situacion == "activa") & Cuenta.administrador.has()),
             )
-            .order_by(Person.id)
+            .order_by(Persona.id)
             .with_for_update()
         )
     )
-    person = _persona_bloqueada(session, person_id)
-    if person.active and person.is_admin and person.account and person.account.active:
+    persona = _persona_bloqueada(sesion, persona_id)
+    if persona.activo and persona.es_admin and persona.cuenta and persona.cuenta.activo:
         if len(administradores) <= 1:
-            raise UseCaseError(409, "Debe quedar al menos un administrador activo")
-    if not person.active:
-        return person
-    _cancelar_reservas_abiertas(session, person, actor, "Cuenta desactivada")
-    person.state = PersonState.INACTIVE
-    if person.account:
-        person.account.active = False
-        person.account.session_version += 1
-    audit(session, actor, "PERSONA_DESACTIVADA", "Persona", person.id)
-    return person
+            raise ErrorCasoUso(409, "Debe quedar al menos un administrador activo")
+    if not persona.activo:
+        return persona
+    _cancelar_reservas_abiertas(sesion, persona, actor, "Cuenta desactivada")
+    persona.estado = EstadoPersona.INACTIVA
+    if persona.cuenta:
+        persona.cuenta.activo = False
+        invalidar_sesiones(sesion, persona.cuenta)
+    registrar_auditoria(sesion, actor, "PERSONA_DESACTIVADA", "Persona", persona.id)
+    return persona
 
 
 def _cancelar_reservas_abiertas(
-    session: Session, person: Person, actor: Person, motivo: str
+    sesion: Session, persona: Persona, actor: Persona, motivo: str
 ) -> None:
-    if person.applicant is None:
+    if persona.solicitante is None:
         return
-    ids = session.scalars(
-        select(Reservation.id)
+    ids = sesion.scalars(
+        select(Reserva.id)
         .where(
-            Reservation.applicant_id == person.applicant.id,
-            Reservation.ends_at > ahora(),
-            Reservation.state.in_((ReservationState.PENDING, ReservationState.CONFIRMED)),
+            Reserva.solicitante_id == persona.solicitante.id,
+            Reserva.fin > ahora(),
+            Reserva.estado.in_((EstadoReserva.PENDIENTE, EstadoReserva.CONFIRMADA)),
         )
-        .order_by(Reservation.id)
+        .order_by(Reserva.id)
         .with_for_update()
     ).all()
     for ident in ids:
-        cancel_reservation(session, ident, actor, motivo)
+        cancelar_reserva(sesion, ident, actor, motivo)
 
 
-def editar_persona(session: Session, person_id: int, datos: PersonEdit, actor: Person) -> Person:
-    person = _persona_bloqueada(session, person_id)
-    person.first_names = datos.first_names
-    person.last_names = datos.last_names
-    person.institutional_email = datos.institutional_email
-    audit(session, actor, "PERSONA_EDITADA", "Persona", person.id)
-    return person
+def editar_persona(
+    sesion: Session, persona_id: int, datos: EdicionPersona, actor: Persona
+) -> Persona:
+    persona = _persona_bloqueada(sesion, persona_id)
+    persona.nombres = datos.nombres
+    persona.apellidos = datos.apellidos
+    persona.correo_institucional = datos.correo_institucional
+    registrar_auditoria(sesion, actor, "PERSONA_EDITADA", "Persona", persona.id)
+    return persona
 
 
-def cambiar_rol(session: Session, person_id: int, datos: RoleChange, actor: Person) -> Person:
-    person = _persona_bloqueada(session, person_id)
-    if datos.role == person.role:
-        return person
-    if datos.role == Role.INVENTORY_ADMIN or (person.is_admin and datos.role == Role.STUDENT):
-        raise UseCaseError(
+def cambiar_rol(sesion: Session, persona_id: int, datos: CambioRol, actor: Persona) -> Persona:
+    persona = _persona_bloqueada(sesion, persona_id)
+    if datos.rol == persona.rol:
+        return persona
+    if datos.rol == Rol.ADMIN_INVENTARIO or (persona.es_admin and datos.rol == Rol.ESTUDIANTE):
+        raise ErrorCasoUso(
             422, "La atribución administrativa corresponde a docentes o administrativos"
         )
-    if not person.active or not person.account or not person.account.active or not person.applicant:
-        raise UseCaseError(409, "El cambio requiere una persona con cuenta y solicitante activos")
-    solicitante_id = person.applicant.id
-    if datos.role == Role.STUDENT:
-        cui_anterior = person.cui
+    if (
+        not persona.activo
+        or not persona.cuenta
+        or not persona.cuenta.activo
+        or not persona.solicitante
+    ):
+        raise ErrorCasoUso(409, "El cambio requiere una persona con cuenta y solicitante activos")
+    solicitante_id = persona.solicitante.id
+    if datos.rol == Rol.ESTUDIANTE:
+        cui_anterior = persona.cui
         cui = datos.cui or cui_anterior
-        if not cui or not (datos.program and datos.semester):
-            raise UseCaseError(422, "Indica CUI, programa y semestre del estudiante")
-        person.cui = cui
-        estudiante = session.get(StudentProfile, solicitante_id)
+        if not cui or not (datos.programa and datos.semestre):
+            raise ErrorCasoUso(422, "Indica CUI, programa y semestre del estudiante")
+        persona.cui = cui
+        estudiante = sesion.get(PerfilEstudiante, solicitante_id)
         if estudiante is None:
-            estudiante = StudentProfile(person_id=person.id, applicant_id=solicitante_id)
-            session.add(estudiante)
-        codigo_anterior = estudiante.university_code
+            estudiante = PerfilEstudiante(persona_id=persona.id, solicitante_id=solicitante_id)
+            sesion.add(estudiante)
+        codigo_anterior = estudiante.codigo_universitario
         codigo_alternativo = codigo_anterior if codigo_anterior != cui_anterior else None
-        estudiante.university_code = datos.student_code or codigo_alternativo or cui
-        estudiante.program = datos.program
-        estudiante.semester = datos.semester
-    elif datos.role == Role.TEACHER:
-        if not datos.teacher_code or not datos.specialty:
-            raise UseCaseError(422, "Indica código y especialidad del docente")
-        docente = session.get(TeacherProfile, solicitante_id)
+        estudiante.codigo_universitario = datos.codigo_estudiante or codigo_alternativo or cui
+        estudiante.programa = datos.programa
+        estudiante.semestre = datos.semestre
+    elif datos.rol == Rol.DOCENTE:
+        if not datos.codigo_docente or not datos.especialidad:
+            raise ErrorCasoUso(422, "Indica código y especialidad del docente")
+        docente = sesion.get(PerfilDocente, solicitante_id)
         if docente is None:
-            docente = TeacherProfile(person_id=person.id, applicant_id=solicitante_id)
-            session.add(docente)
-        docente.institutional_code = datos.teacher_code
-        docente.specialty = datos.specialty
-        docente.department = person.school_affiliation
-        docente.position = "Docente"
+            docente = PerfilDocente(persona_id=persona.id, solicitante_id=solicitante_id)
+            sesion.add(docente)
+        docente.codigo_institucional = datos.codigo_docente
+        docente.especialidad = datos.especialidad
+        docente.departamento = persona.afiliacion
+        docente.cargo = "Docente"
     else:
-        personal = session.get(PersonalAdministrativo, solicitante_id)
+        personal = sesion.get(PersonalAdministrativo, solicitante_id)
         if personal is None:
-            session.add(
+            sesion.add(
                 PersonalAdministrativo(
                     id_solicitante=solicitante_id,
-                    id_persona=person.id,
-                    codigo_personal=person.document_number,
-                    departamento=person.school_affiliation,
+                    id_persona=persona.id,
+                    codigo_personal=persona.numero_documento,
+                    departamento=persona.afiliacion,
                     cargo="Personal administrativo",
                 )
             )
-    anterior = person.role.value
-    if datos.role == Role.ADMINISTRATIVE:
+    anterior = persona.rol.value
+    if datos.rol == Rol.ADMINISTRATIVO:
         _cancelar_reservas_abiertas(
-            session, person, actor, "Cambio a un rol que no admite reservas"
+            sesion, persona, actor, "Cambio a un rol que no admite reservas"
         )
-    person.role = datos.role
-    person.account.session_version += 1
-    audit(
-        session,
+    persona.rol = datos.rol
+    invalidar_sesiones(sesion, persona.cuenta)
+    registrar_auditoria(
+        sesion,
         actor,
         "PERSONA_ROL_CAMBIADO",
         "Persona",
-        person.id,
-        {"anterior": anterior, "nuevo": datos.role.value, "motivo": datos.reason},
+        persona.id,
+        {"anterior": anterior, "nuevo": datos.rol.value, "motivo": datos.motivo},
     )
-    return person
+    return persona

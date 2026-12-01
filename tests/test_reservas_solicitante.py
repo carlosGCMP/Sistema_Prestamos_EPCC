@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application import reservas
-from app.infrastructure.models import Person, Role
+from app.infrastructure.modelos import Persona, Rol
 
 INICIO = datetime(2026, 11, 23, 14, tzinfo=UTC)  # Lunes, 09:00 en Lima.
 
@@ -43,15 +43,15 @@ def test_nombre_correcto_con_ids_distintos_y_privacidad_de_reservas(
     # Una persona sin cuenta hace que id_persona e id_solicitante no coincidan.
     with session_factory.begin() as sesion:
         sesion.add(
-            Person(
-                first_names="Otra",
-                last_names="Persona",
-                document_type="DEMO",
-                document_number="OTRA-01",
-                institutional_email="otra@example.test",
-                role=Role.ADMINISTRATIVE,
-                school_affiliation="EPCC",
-                start_date=datetime.now(UTC).date(),
+            Persona(
+                nombres="Otra",
+                apellidos="Persona",
+                tipo_documento="DEMO",
+                numero_documento="OTRA-01",
+                correo_institucional="otra@example.test",
+                rol=Rol.ADMINISTRATIVO,
+                afiliacion="EPCC",
+                fecha_inicio=datetime.now(UTC).date(),
             )
         )
     docente = client.post(
@@ -74,15 +74,15 @@ def test_nombre_correcto_con_ids_distintos_y_privacidad_de_reservas(
     )
     assert docente.status_code == 201, docente.text
     assert docente.json()["id"] != docente.json()["applicant_id"]
-    login = client.post(
+    iniciar_sesion = client.post(
         "/auth/token",
         data={
             "username": "docente",
             "password": "clave-docente-de-prueba",
         },
     )
-    assert login.status_code == 200
-    token_docente = "Bearer " + login.json()["access_token"]
+    assert iniciar_sesion.status_code == 200
+    token_docente = "Bearer " + iniciar_sesion.json()["access_token"]
     reserva = solicitar(client, token_docente, flujo_basico["unidad"])
     assert reserva["applicant_name"] == "María Elena Pérez Gómez"
     assert reserva["applicant_id"] == docente.json()["applicant_id"]

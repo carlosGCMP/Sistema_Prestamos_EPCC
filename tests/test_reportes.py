@@ -8,18 +8,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application import prestamos, reportes, reservas
-from app.infrastructure.models import (
-    Account,
+from app.infrastructure.modelos import (
     Administrador,
-    Category,
-    ItemType,
-    Loan,
-    LoanState,
-    Person,
-    PhysicalUnit,
-    Role,
-    UnitState,
-    UseMode,
+    Categoria,
+    Cuenta,
+    EstadoPrestamo,
+    EstadoUnidad,
+    ModalidadUso,
+    Persona,
+    Prestamo,
+    Rol,
+    TipoBien,
+    UnidadFisica,
 )
 
 
@@ -75,15 +75,15 @@ def test_totales_consultan_toda_la_base_no_la_pagina_de_usuarios(
     with session_factory.begin() as sesion:
         sesion.add_all(
             [
-                Person(
-                    first_names=f"Persona {numero}",
-                    last_names="Prueba",
-                    document_type="DEMO",
-                    document_number=f"REPORTE-{numero}",
-                    institutional_email=f"reporte{numero}@example.test",
-                    role=Role.ADMINISTRATIVE,
-                    school_affiliation="EPCC",
-                    start_date=datetime.now(UTC).date(),
+                Persona(
+                    nombres=f"Persona {numero}",
+                    apellidos="Prueba",
+                    tipo_documento="DEMO",
+                    numero_documento=f"REPORTE-{numero}",
+                    correo_institucional=f"reporte{numero}@example.test",
+                    rol=Rol.ADMINISTRATIVO,
+                    afiliacion="EPCC",
+                    fecha_inicio=datetime.now(UTC).date(),
                 )
                 for numero in range(105)
             ]
@@ -143,11 +143,12 @@ def test_entregar_un_nuevo_prestamo_se_refleja_en_reportes(
 @pytest.mark.parametrize(
     ("estado", "horas", "clasificacion"),
     [
-        (LoanState.ACTIVE, -1, "VENCIDO"),
-        (LoanState.ACTIVE, 1, "ACTIVO"),
-        (LoanState.ACTIVE, 0, "ACTIVO"),
-        (LoanState.OVERDUE, -1, "VENCIDO"),
-        (LoanState.RETURNED, -1, "DEVUELTO"),
+        (EstadoPrestamo.ACTIVO, -1, "VENCIDO"),
+        (EstadoPrestamo.ACTIVO, 1, "ACTIVO"),
+        (EstadoPrestamo.ACTIVO, 0, "ACTIVO"),
+        (EstadoPrestamo.VENCIDO, -1, "VENCIDO"),
+        (EstadoPrestamo.VENCIDO, 1, "ACTIVO"),
+        (EstadoPrestamo.DEVUELTO, -1, "DEVUELTO"),
     ],
 )
 def test_vencimiento_calculado_sin_cambiar_el_prestamo_ni_la_unidad(
@@ -155,7 +156,7 @@ def test_vencimiento_calculado_sin_cambiar_el_prestamo_ni_la_unidad(
     flujo_basico: dict[str, str],
     session_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
-    estado: LoanState,
+    estado: EstadoPrestamo,
     horas: int,
     clasificacion: str,
 ) -> None:
@@ -163,31 +164,38 @@ def test_vencimiento_calculado_sin_cambiar_el_prestamo_ni_la_unidad(
     monkeypatch.setattr(reportes, "ahora", lambda: instante)
     with session_factory.begin() as sesion:
         administrador = sesion.scalar(
-            select(Administrador.id).join(Account).where(Account.username == "admin")
+            select(Administrador.id).join(Cuenta).where(Cuenta.usuario == "admin")
         )
         sesion.add(
-            Loan(
-                applicant_id=int(flujo_basico["solicitante"]),
-                administrator_id=administrador,
-                unit_id=int(flujo_basico["unidad"]),
-                starts_at=instante - timedelta(days=2),
-                due_at=instante + timedelta(hours=horas),
-                state=estado,
-                use_mode=UseMode.TAKE_HOME,
-                delivered_condition="Bueno",
-                applied_policy={},
+            Prestamo(
+                solicitante_id=int(flujo_basico["solicitante"]),
+                administrador_id=administrador,
+                unidad_id=int(flujo_basico["unidad"]),
+                inicio=instante - timedelta(days=2),
+                vencimiento=instante + timedelta(hours=horas),
+                estado=estado,
+                modalidad=ModalidadUso.RETIRO,
+                condicion_entrega="Bueno",
+                politica_aplicada={},
             )
         )
-        unidad = sesion.get(PhysicalUnit, int(flujo_basico["unidad"]))
+        unidad = sesion.get(UnidadFisica, int(flujo_basico["unidad"]))
         assert unidad is not None
-        unidad.state = UnitState.LOANED
+        unidad.estado = EstadoUnidad.PRESTADA
     datos = client.get("/reports/summary", headers={"Authorization": flujo_basico["admin"]}).json()
     assert datos["prestamos"] == 1
     assert datos["prestamos_por_estado"][clasificacion] == 1
     assert sum(datos["prestamos_por_estado"].values()) == 1
+    seguimiento = client.get(
+        "/reports/tracking",
+        params={"unit_id": flujo_basico["unidad"]},
+        headers={"Authorization": flujo_basico["admin"]},
+    )
+    assert seguimiento.status_code == 200
+    assert seguimiento.json()["prestamos"][0]["estado"] == clasificacion
     with session_factory() as sesion:
-        assert sesion.scalar(select(Loan.state)) == estado
-        assert sesion.scalar(select(PhysicalUnit.state)) == UnitState.LOANED
+        assert sesion.scalar(select(Prestamo.estado)) == estado
+        assert sesion.scalar(select(UnidadFisica.estado)) == EstadoUnidad.PRESTADA
 
 
 @pytest.mark.parametrize("accion", ["preview", "import"])
@@ -202,7 +210,7 @@ def test_importacion_csv_ya_no_esta_expuesta(
     with session_factory() as sesion:
         antes = [
             sesion.scalar(select(func.count()).select_from(modelo))
-            for modelo in (ItemType, Category)
+            for modelo in (TipoBien, Categoria)
         ]
     respuesta = client.post(
         ruta,
@@ -215,6 +223,6 @@ def test_importacion_csv_ya_no_esta_expuesta(
     with session_factory() as sesion:
         despues = [
             sesion.scalar(select(func.count()).select_from(modelo))
-            for modelo in (ItemType, Category)
+            for modelo in (TipoBien, Categoria)
         ]
     assert despues == antes

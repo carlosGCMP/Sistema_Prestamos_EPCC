@@ -9,10 +9,10 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.application.schemas import PersonCreate
-from app.application.usuarios import create_person
-from app.infrastructure.database import abrir_sesion, inicializar_base_datos
-from app.infrastructure.models import Administrador, Role
+from app.application.esquemas import AltaPersona
+from app.application.usuarios import crear_persona
+from app.infrastructure.base_datos import abrir_sesion, inicializar_base_datos
+from app.infrastructure.modelos import Administrador, Rol
 
 
 def explicar_validacion(error: ValidationError, *, configuracion: bool) -> str:
@@ -103,7 +103,7 @@ def leer_clave() -> str:
             return clave
 
 
-def solicitar_datos() -> PersonCreate:
+def solicitar_datos() -> AltaPersona:
     """Recoge datos antes de abrir la transacción que creará la cuenta."""
     print("Todos los campos son obligatorios. Usa tus datos; Ctrl+C cancela la creación.")
     documento = leer_texto("Número de documento", 2, 20)
@@ -112,18 +112,18 @@ def solicitar_datos() -> PersonCreate:
     correo = leer_correo()
     usuario = leer_texto("Usuario", 3, 50)
     try:
-        return PersonCreate(
-            document_type="DNI",
-            document_number=documento,
-            first_names=nombres,
-            last_names=apellidos,
-            institutional_email=correo,
-            role=Role.ADMINISTRATIVE,
-            is_admin=True,
-            school_affiliation="EPCC",
-            start_date=date.today(),
-            username=usuario,
-            password=leer_clave(),
+        return AltaPersona(
+            tipo_documento="DNI",
+            numero_documento=documento,
+            nombres=nombres,
+            apellidos=apellidos,
+            correo_institucional=correo,
+            rol=Rol.ADMINISTRATIVO,
+            es_admin=True,
+            afiliacion="EPCC",
+            fecha_inicio=date.today(),
+            usuario=usuario,
+            contrasena=leer_clave(),
         )
     except ValidationError as error:
         raise SystemExit(explicar_validacion(error, configuracion=False)) from None
@@ -147,18 +147,18 @@ def main() -> None:
                 # Serializar únicamente el alta, no la espera de las respuestas del usuario.
                 sesion.execute(text("SELECT pg_advisory_xact_lock(73421002)"))
             comprobar_sin_administrador(sesion)
-            create_person(sesion, datos, None)
+            crear_persona(sesion, datos, None)
     except (EOFError, KeyboardInterrupt):
         raise SystemExit("\nCreación cancelada. No se creó ninguna cuenta.") from None
     except ValidationError as error:
-        # La validación de PersonCreate ya se atiende al recoger los datos.
+        # La validación de AltaPersona ya se atiende al recoger los datos.
         raise SystemExit(explicar_validacion(error, configuracion=True)) from None
     except IntegrityError:
         raise SystemExit(
             "El documento, correo o usuario ya está registrado, o los datos no cumplen "
             "las restricciones de la base. No se creó ninguna cuenta."
         ) from None
-    print(f"Cuenta administrativa '{datos.username}' creada. Ya puedes iniciar sesión.")
+    print(f"Cuenta administrativa '{datos.usuario}' creada. Ya puedes iniciar sesión.")
 
 
 if __name__ == "__main__":

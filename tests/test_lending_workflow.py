@@ -7,13 +7,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.infrastructure.modelos import Bien, Cuenta, Persona
 from app.infrastructure.modelos_sql import (
     CaracteristicaDelBien,
     HistorialDeCambios,
     RegistroDeReserva,
     UbicacionDelBien,
 )
-from app.infrastructure.models import Account, Bien, Person
 
 pytestmark = pytest.mark.usefixtures("sin_horario_laboral")
 
@@ -52,13 +52,13 @@ def test_reservar_confirmar_cancelar_y_conservar_relaciones_sql(
             select(RegistroDeReserva).where(RegistroDeReserva.id_solicitud == int(reserva["id"]))
         )
         assert registro is not None and registro.estado == "CONFIRMADA"
-        assert sesion.scalar(select(Bien.name)) == "Laptop"
+        assert sesion.scalar(select(Bien.nombre)) == "Laptop"
         assert sesion.scalar(select(CaracteristicaDelBien.nombre_caracteristica)) == "RAM"
         assert sesion.scalar(select(UbicacionDelBien.ubicacion)) == "Laboratorio"
         assert sesion.scalar(select(HistorialDeCambios.id_historial)) is not None
-        persona = sesion.get(Person, int(flujo_basico["persona"]))
-        assert persona is not None and persona.student_profile is not None
-        assert persona.student_profile.applicant_id == int(flujo_basico["solicitante"])
+        persona = sesion.get(Persona, int(flujo_basico["persona"]))
+        assert persona is not None and persona.perfil_estudiante is not None
+        assert persona.perfil_estudiante.solicitante_id == int(flujo_basico["solicitante"])
     cancelada = client.post(f"/reservations/{reserva['id']}/cancel", headers=estudiante)
     assert cancelada.status_code == 200, cancelada.text
     assert cancelada.json()["applicant_name"] == "Luis Estudiante"
@@ -113,4 +113,4 @@ def test_rechaza_ids_invalidos_y_nombre_en_tipo_inexistente(
     )
     assert respuesta.status_code == 404
     with session_factory() as sesion:
-        assert len(sesion.scalars(select(Account)).all()) == 2
+        assert len(sesion.scalars(select(Cuenta)).all()) == 2

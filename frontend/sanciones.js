@@ -1,6 +1,6 @@
-import { botonAccion, fillSelect, makeCell, showToast } from "./ui.js?v=7";
+import { botonAccion, llenarSelector, agregarCelda, mostrarAviso } from "./interfaz.js?v=8";
 
-export function crearSanciones({ request, isAdmin, submitJsonForm }) {
+export function crearSanciones({ solicitarApi, esAdministrador, enviarFormularioJson }) {
   const alta = document.querySelector("#sanction-form");
   const tabla = document.querySelector("#sanctions-table");
   const estado = document.querySelector("#sanctions-status");
@@ -12,7 +12,7 @@ export function crearSanciones({ request, isAdmin, submitJsonForm }) {
   const opciones = { ratificar: "Ratificar", cumplir: "Marcar cumplida", anular: "Anular" };
   const ayudas = {
     ADVERTENCIA: "Deja constancia en el historial de la persona.",
-    BLOQUEO_RESERVAS: "Impide nuevas reservas mientras el bloqueo esté vigente.",
+    BLOQUEO_RESERVAS: "Impide enviar nuevas solicitudes y confirmar las pendientes mientras esté activo.",
   };
   const ayudaTipo = document.querySelector("#sanction-type-help");
   const actualizarAyuda = () => { ayudaTipo.textContent = ayudas[alta.elements.tipo.value]; };
@@ -41,7 +41,7 @@ export function crearSanciones({ request, isAdmin, submitJsonForm }) {
     estado.textContent = "Cargando…";
     try {
       const [filas, prestamos] = await Promise.all([
-        request("/sanctions"), isAdmin() ? request("/loans?limit=500") : [],
+        solicitarApi("/sanctions"), esAdministrador() ? solicitarApi("/loans?limit=500") : [],
       ]);
       tabla.replaceChildren();
       for (const registro of filas) {
@@ -50,9 +50,9 @@ export function crearSanciones({ request, isAdmin, submitJsonForm }) {
           registro.cumplimiento && `Cumplimiento: ${registro.cumplimiento}`,
           registro.decision && `Última decisión: ${registro.decision}`].filter(Boolean).join(" · ");
         for (const valor of [registro.persona, registro.objeto, tipos[registro.tipo] || registro.tipo, registro.estado, motivo]) {
-          makeCell(fila, valor);
+          agregarCelda(fila, valor);
         }
-        const acciones = makeCell(fila, "");
+        const acciones = agregarCelda(fila, "");
         if (registro.puede_resolver && ["ACTIVA", "APELADA"].includes(registro.estado)) {
           acciones.append(botonAccion("Resolver", () => abrir(registro, false)));
         }
@@ -61,11 +61,11 @@ export function crearSanciones({ request, isAdmin, submitJsonForm }) {
         }
         tabla.append(fila);
       }
-      fillSelect(alta.elements.prestamo_id, prestamos,
+      llenarSelector(alta.elements.prestamo_id, prestamos,
         (p) => `${p.unit_code} · ${p.applicant_name} · ${p.state.replaceAll("_", " ").toLowerCase()}`, "Elegir préstamo");
       if (prestamoId) {
         if (!prestamos.some((p) => p.id === prestamoId)) {
-          const [prestamo] = await request(`/loans?loan_id=${encodeURIComponent(prestamoId)}`);
+          const [prestamo] = await solicitarApi(`/loans?loan_id=${encodeURIComponent(prestamoId)}`);
           if (prestamo) {
             alta.elements.prestamo_id.add(new Option(`#${prestamo.id} · ${prestamo.unit_code}`, prestamo.id));
             alta.elements.prestamo_id.disabled = false;
@@ -81,7 +81,7 @@ export function crearSanciones({ request, isAdmin, submitJsonForm }) {
 
   alta.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    submitJsonForm(alta, "/sanctions", (datos) => Object.fromEntries(datos), "Sanción registrada.", async () => {
+    enviarFormularioJson(alta, "/sanctions", (datos) => Object.fromEntries(datos), "Sanción registrada.", async () => {
       actualizarAyuda();
       await cargar();
     });
@@ -94,11 +94,11 @@ export function crearSanciones({ request, isAdmin, submitJsonForm }) {
     try {
       const datos = { motivo: accion.elements.motivo.value };
       if (!apelacion) datos.accion = accion.elements.accion.value;
-      await request(`/sanctions/${seleccion.id}/${apelacion ? "appeal" : "decision"}`, {
+      await solicitarApi(`/sanctions/${seleccion.id}/${apelacion ? "appeal" : "decision"}`, {
         method: "POST", body: JSON.stringify(datos),
       });
       dialogo.close();
-      showToast(apelacion ? "Apelación enviada." : "Decisión registrada.");
+      mostrarAviso(apelacion ? "Apelación enviada." : "Decisión registrada.");
       await cargar();
     } catch (error) { mensaje.textContent = error.message; }
     finally { boton.disabled = false; }

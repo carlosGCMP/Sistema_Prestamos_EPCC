@@ -6,16 +6,30 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.application.comun import (
-    UseCaseError,
+    ErrorCasoUso,
     ahora,
-    audit,
     bloquear_solicitante,
     bloquear_unidad,
     instante_utc,
+    registrar_auditoria,
     validar_horario_laboral,
 )
+from app.application.esquemas import AltaPrestamo, PrestamoSalida, RegistroDevolucion
 from app.application.politicas import validar_reserva
-from app.application.schemas import LoanCreate, LoanOut, ReturnCreate
+from app.infrastructure.modelos import (
+    Administrador,
+    Cuenta,
+    EstadoPrestamo,
+    EstadoReserva,
+    EstadoUnidad,
+    EventoAuditoria,
+    Persona,
+    Prestamo,
+    Reserva,
+    Solicitante,
+    UnidadFisica,
+)
+from app.infrastructure.modelos_prestamos import ESTADOS_PRESTAMO_ABIERTO
 from app.infrastructure.modelos_sql import (
     DevolucionDelPrestamo,
     EntregaDelPrestamo,
@@ -23,60 +37,47 @@ from app.infrastructure.modelos_sql import (
     RegistroBienesFisicosPrestamo,
     RegistroDeReserva,
 )
-from app.infrastructure.models import (
-    Account,
-    Administrador,
-    AuditEvent,
-    Loan,
-    LoanState,
-    Person,
-    PhysicalUnit,
-    Reservation,
-    ReservationState,
-    Solicitante,
-    UnitState,
-)
 
 
 def entregar(
-    sesion: Session, datos: LoanCreate, actor: Person, *, instante: datetime | None = None
-) -> Loan:
-    referencia = sesion.get(Reservation, datos.origin_reservation_id)
+    sesion: Session, datos: AltaPrestamo, actor: Persona, *, instante: datetime | None = None
+) -> Prestamo:
+    referencia = sesion.get(Reserva, datos.reserva_origen_id)
     if referencia is None:
-        raise UseCaseError(404, "Reserva no encontrada")
-    persona = bloquear_solicitante(sesion, referencia.applicant_id)
-    unidad = bloquear_unidad(sesion, referencia.unit_id)
+        raise ErrorCasoUso(404, "Reserva no encontrada")
+    persona = bloquear_solicitante(sesion, referencia.solicitante_id)
+    unidad = bloquear_unidad(sesion, referencia.unidad_id)
     reserva = sesion.scalar(
-        select(Reservation)
-        .where(Reservation.id == referencia.id)
+        select(Reserva)
+        .where(Reserva.id == referencia.id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
     assert reserva is not None
     inicio = instante if instante is not None else ahora()
-    fin = instante_utc(datos.due_at, "Vencimiento")
-    if reserva.state != ReservationState.CONFIRMED:
-        raise UseCaseError(409, "La entrega requiere una reserva confirmada y no atendida")
-    if not reserva.starts_at <= inicio < reserva.ends_at:
-        raise UseCaseError(409, "La entrega debe realizarse dentro del horario de la reserva")
-    if fin <= inicio or fin > reserva.ends_at:
-        raise UseCaseError(422, "El vencimiento debe ser futuro y no superar el fin de la reserva")
+    fin = instante_utc(datos.vencimiento, "Vencimiento")
+    if reserva.estado != EstadoReserva.CONFIRMADA:
+        raise ErrorCasoUso(409, "La entrega requiere una reserva confirmada y no atendida")
+    if not reserva.inicio <= inicio < reserva.fin:
+        raise ErrorCasoUso(409, "La entrega debe realizarse dentro del horario de la reserva")
+    if fin <= inicio or fin > reserva.fin:
+        raise ErrorCasoUso(422, "El vencimiento debe ser futuro y no superar el fin de la reserva")
     registro = sesion.scalar(
         select(RegistroDeReserva).where(RegistroDeReserva.id_solicitud == reserva.id)
     )
     if registro is None:
-        raise UseCaseError(409, "La reserva confirmada no tiene su registro de aprobación")
+        raise ErrorCasoUso(409, "La reserva confirmada no tiene su registro de aprobación")
     evento = sesion.scalar(
-        select(AuditEvent)
+        select(EventoAuditoria)
         .where(
-            AuditEvent.entity_type == "SolicitudDeReserva",
-            AuditEvent.entity_id == str(reserva.id),
-            AuditEvent.action == "RESERVA_CONFIRMADA",
+            EventoAuditoria.tipo_entidad == "SolicitudDeReserva",
+            EventoAuditoria.entidad_id == str(reserva.id),
+            EventoAuditoria.accion == "RESERVA_CONFIRMADA",
         )
-        .order_by(AuditEvent.id.desc())
+        .order_by(EventoAuditoria.id.desc())
         .limit(1)
     )
-    conservada = evento.details.get("politica") if evento else None
+    conservada = evento.detalles.get("politica") if evento else None
     politica = validar_reserva(
         sesion,
         persona,
@@ -86,7 +87,7 @@ def entregar(
         reserva_excluida=reserva.id,
         politica=conservada if isinstance(conservada, dict) else None,
     )
-    assert actor.account is not None and actor.account.administrator is not None
+    assert actor.cuenta is not None and actor.cuenta.administrador is not None
 
     # Esta tabla usa DATE. Su fin resume los días cubiertos, como límite exclusivo.
     # Las horas exactas siempre se conservan y validan en préstamo y reserva.
@@ -102,125 +103,127 @@ def entregar(
     )
     sesion.add(aprobacion)
     sesion.flush()
-    prestamo = Loan(
-        applicant_id=reserva.applicant_id,
-        administrator_id=actor.account.administrator.id,
-        unit_id=unidad.id,
-        origin_reservation_id=reserva.id,
-        approval_id=aprobacion.id_prestamo_aprobado,
-        starts_at=inicio,
-        due_at=fin,
-        use_mode=datos.use_mode,
-        delivered_condition=datos.delivered_condition,
-        delivered_accessories=datos.delivered_accessories,
-        applied_policy=politica,
+    prestamo = Prestamo(
+        solicitante_id=reserva.solicitante_id,
+        administrador_id=actor.cuenta.administrador.id,
+        unidad_id=unidad.id,
+        reserva_origen_id=reserva.id,
+        aprobacion_id=aprobacion.id_prestamo_aprobado,
+        inicio=inicio,
+        vencimiento=fin,
+        modalidad=datos.modalidad,
+        condicion_entrega=datos.condicion_entrega,
+        accesorios_entregados=datos.accesorios_entregados,
+        politica_aplicada=politica,
     )
-    reserva.state = ReservationState.FULFILLED
-    registro.estado = ReservationState.FULFILLED.value
-    unidad.state = UnitState.LOANED
+    reserva.estado = EstadoReserva.ATENDIDA
+    registro.estado = EstadoReserva.ATENDIDA.value
+    unidad.estado = EstadoUnidad.PRESTADA
     sesion.add(prestamo)
     sesion.flush()
     sesion.add_all(
         [
             EntregaDelPrestamo(
-                id_prestamo=prestamo.id, fecha_entrega=inicio, observaciones=datos.notes
+                id_prestamo=prestamo.id, fecha_entrega=inicio, observaciones=datos.observaciones
             ),
             RegistroBienesFisicosPrestamo(id_prestamo=prestamo.id, id_unidad_fisica=unidad.id),
         ]
     )
-    audit(sesion, actor, "PRESTAMO_ENTREGADO", "Prestamo", prestamo.id, {"politica": politica})
+    registrar_auditoria(
+        sesion, actor, "PRESTAMO_ENTREGADO", "Prestamo", prestamo.id, {"politica": politica}
+    )
     return prestamo
 
 
 def devolver(
     sesion: Session,
     identificador: int,
-    datos: ReturnCreate,
-    actor: Person,
+    datos: RegistroDevolucion,
+    actor: Persona,
     *,
     instante: datetime | None = None,
-) -> Loan:
-    referencia = sesion.get(Loan, identificador)
+) -> Prestamo:
+    referencia = sesion.get(Prestamo, identificador)
     if referencia is None:
-        raise UseCaseError(404, "Préstamo no encontrado")
-    solicitante = sesion.get(Solicitante, referencia.applicant_id)
+        raise ErrorCasoUso(404, "Préstamo no encontrado")
+    solicitante = sesion.get(Solicitante, referencia.solicitante_id)
     # Una cuenta desactivada también debe poder devolver sus bienes mediante un administrador.
     if solicitante is not None:
-        sesion.scalar(select(Person).where(Person.id == solicitante.person_id).with_for_update())
-    unidad = bloquear_unidad(sesion, referencia.unit_id)
+        sesion.scalar(select(Persona).where(Persona.id == solicitante.persona_id).with_for_update())
+    unidad = bloquear_unidad(sesion, referencia.unidad_id)
     prestamo = sesion.scalar(
-        select(Loan)
-        .where(Loan.id == identificador)
+        select(Prestamo)
+        .where(Prestamo.id == identificador)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
     assert prestamo is not None
-    if prestamo.state not in (LoanState.ACTIVE, LoanState.OVERDUE):
-        raise UseCaseError(409, "El préstamo ya fue devuelto")
+    if prestamo.estado not in ESTADOS_PRESTAMO_ABIERTO:
+        raise ErrorCasoUso(409, "El préstamo ya fue devuelto")
     momento = instante if instante is not None else ahora()
-    fecha = instante_utc(datos.returned_at, "Devolución") if datos.returned_at else momento
-    if fecha < prestamo.starts_at or fecha > momento:
-        raise UseCaseError(422, "La devolución no puede ser futura ni anterior a la entrega")
+    fecha = (
+        instante_utc(datos.fecha_devolucion, "Devolución") if datos.fecha_devolucion else momento
+    )
+    if fecha < prestamo.inicio or fecha > momento:
+        raise ErrorCasoUso(422, "La devolución no puede ser futura ni anterior a la entrega")
     validar_horario_laboral(fecha, "Devolución")
-    if datos.disposition == UnitState.LOANED:
-        raise UseCaseError(422, "La unidad devuelta no puede seguir en estado prestada")
-    prestamo.returned_at = fecha
-    prestamo.returned_condition = datos.condition
-    prestamo.returned_accessories = datos.accessories
-    prestamo.unit_disposition = datos.disposition
-    prestamo.closed_at = fecha
-    prestamo.state = LoanState.RETURNED
-    unidad.state = datos.disposition
-    unidad.condition = datos.condition
-    unidad.accessories = datos.accessories
+    if datos.destino == EstadoUnidad.PRESTADA:
+        raise ErrorCasoUso(422, "La unidad devuelta no puede seguir en estado prestada")
+    prestamo.fecha_devolucion = fecha
+    prestamo.condicion_devolucion = datos.condicion
+    prestamo.accesorios_recibidos = datos.accesorios
+    prestamo.destino_unidad = datos.destino
+    prestamo.fecha_cierre = fecha
+    prestamo.estado = EstadoPrestamo.DEVUELTO
+    unidad.estado = datos.destino
+    unidad.condicion = datos.condicion
+    unidad.accesorios = datos.accesorios
     sesion.add(
         DevolucionDelPrestamo(
-            id_prestamo=prestamo.id, fecha_devolucion=fecha, observaciones=datos.condition
+            id_prestamo=prestamo.id, fecha_devolucion=fecha, observaciones=datos.condicion
         )
     )
-    audit(
+    registrar_auditoria(
         sesion,
         actor,
         "PRESTAMO_DEVUELTO",
         "Prestamo",
         prestamo.id,
-        {"destino": datos.disposition.value},
+        {"destino": datos.destino.value},
     )
     return prestamo
 
 
 def salida_prestamo(
-    sesion: Session, prestamo: Loan, *, instante: datetime | None = None
-) -> LoanOut:
-    solicitante = sesion.get(Solicitante, prestamo.applicant_id)
-    persona = sesion.get(Person, solicitante.person_id) if solicitante else None
-    administrador = sesion.get(Administrador, prestamo.administrator_id)
-    cuenta = sesion.get(Account, administrador.account_id) if administrador else None
-    unidad = sesion.get(PhysicalUnit, prestamo.unit_id)
-    abierta = prestamo.state in (LoanState.ACTIVE, LoanState.OVERDUE)
-    referencia = (instante or ahora()) if abierta else (prestamo.returned_at or prestamo.due_at)
-    retraso = max(0, int((referencia - prestamo.due_at).total_seconds() // 60))
-    estado = prestamo.state
-    if abierta:
-        estado = LoanState.OVERDUE if referencia > prestamo.due_at else LoanState.ACTIVE
-    return LoanOut(
+    sesion: Session, prestamo: Prestamo, *, instante: datetime | None = None
+) -> PrestamoSalida:
+    solicitante = sesion.get(Solicitante, prestamo.solicitante_id)
+    persona = sesion.get(Persona, solicitante.persona_id) if solicitante else None
+    administrador = sesion.get(Administrador, prestamo.administrador_id)
+    cuenta = sesion.get(Cuenta, administrador.cuenta_id) if administrador else None
+    unidad = sesion.get(UnidadFisica, prestamo.unidad_id)
+    instante = instante or ahora()
+    abierto = prestamo.estado in ESTADOS_PRESTAMO_ABIERTO
+    referencia = instante if abierto else (prestamo.fecha_devolucion or prestamo.vencimiento)
+    retraso = max(0, int((referencia - prestamo.vencimiento).total_seconds() // 60))
+    return PrestamoSalida(
         id=prestamo.id,
-        applicant_id=prestamo.applicant_id,
-        administrator_id=prestamo.administrator_id,
-        unit_id=prestamo.unit_id,
-        origin_reservation_id=prestamo.origin_reservation_id,
-        starts_at=prestamo.starts_at,
-        due_at=prestamo.due_at,
-        use_mode=prestamo.use_mode,
-        state=estado,
-        returned_at=prestamo.returned_at,
-        returned_condition=prestamo.returned_condition,
-        unit_code=unidad.inventory_code if unidad else str(prestamo.unit_id),
-        applicant_name=persona.full_name if persona else "Solicitante",
-        administrator_name=cuenta.person.full_name if cuenta else "Administrador",
-        late_minutes=retraso,
-        delivered_condition=prestamo.delivered_condition,
-        delivered_accessories=prestamo.delivered_accessories,
-        returned_accessories=prestamo.returned_accessories,
-        applied_policy=prestamo.applied_policy,
+        solicitante_id=prestamo.solicitante_id,
+        administrador_id=prestamo.administrador_id,
+        unidad_id=prestamo.unidad_id,
+        reserva_origen_id=prestamo.reserva_origen_id,
+        inicio=prestamo.inicio,
+        vencimiento=prestamo.vencimiento,
+        modalidad=prestamo.modalidad,
+        estado=prestamo.estado_en(instante),
+        fecha_devolucion=prestamo.fecha_devolucion,
+        condicion_devolucion=prestamo.condicion_devolucion,
+        codigo_unidad=unidad.codigo_inventario if unidad else str(prestamo.unidad_id),
+        nombre_solicitante=persona.nombre_completo if persona else "Solicitante",
+        nombre_administrador=cuenta.persona.nombre_completo if cuenta else "Administrador",
+        minutos_retraso=retraso,
+        condicion_entrega=prestamo.condicion_entrega,
+        accesorios_entregados=prestamo.accesorios_entregados,
+        accesorios_recibidos=prestamo.accesorios_recibidos,
+        politica_aplicada=prestamo.politica_aplicada,
     )

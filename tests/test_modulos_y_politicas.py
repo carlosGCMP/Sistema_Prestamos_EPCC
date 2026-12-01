@@ -8,8 +8,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.application import politicas, prestamos, reservas
-from app.infrastructure.database import inicializar_base_datos
+from app.application import consultas_prestamos, politicas, prestamos, reservas
+from app.infrastructure.base_datos import inicializar_base_datos
+from app.infrastructure.modelos import (
+    Categoria,
+    EstadoUnidad,
+    InformacionAcademica,
+    PoliticaPrestamo,
+    Rol,
+    TipoBien,
+    UnidadFisica,
+    UnidadTiempo,
+)
 from app.infrastructure.modelos_sql import (
     DevolucionDelPrestamo,
     EntregaDelPrestamo,
@@ -18,7 +28,6 @@ from app.infrastructure.modelos_sql import (
     ReglasDelPrestamo,
     VersionDeLaPolitica,
 )
-from app.infrastructure.models import AcademicRecord, Category, ItemType, LoanPolicy
 
 pytestmark = pytest.mark.usefixtures("sin_horario_laboral")
 
@@ -92,7 +101,7 @@ def confirmar(client: TestClient, flujo: dict[str, str], identificador: str):
 
 
 def mover_reloj(monkeypatch: pytest.MonkeyPatch, fecha: datetime) -> None:
-    for modulo in (reservas, politicas, prestamos):
+    for modulo in (reservas, politicas, prestamos, consultas_prestamos):
         monkeypatch.setattr(modulo, "ahora", lambda: fecha)
 
 
@@ -119,11 +128,11 @@ def crear_docente(
         },
     )
     assert respuesta.status_code == 201, respuesta.text
-    login = client.post(
+    iniciar_sesion = client.post(
         "/auth/token", data={"username": "docente", "password": "clave-docente-de-prueba"}
     )
-    assert login.status_code == 200, login.text
-    flujo["docente"] = "Bearer " + login.json()["access_token"]
+    assert iniciar_sesion.status_code == 200, iniciar_sesion.text
+    flujo["docente"] = "Bearer " + iniciar_sesion.json()["access_token"]
 
 
 def test_politicas_iniciales_y_arranque_idempotente(
@@ -152,7 +161,7 @@ def test_reglas_manuales_previas_se_conservan_al_crear_la_primera_version(
     permitido: bool,
 ) -> None:
     with session_factory.begin() as sesion:
-        tipo = ItemType(name="Tipo con regla manual")
+        tipo = TipoBien(nombre="Tipo con regla manual")
         sesion.add(tipo)
         sesion.flush()
         identificador = tipo.id
@@ -251,6 +260,56 @@ def test_version_futura_no_desactiva_antes_la_anterior(
         reservar(client, flujo_basico, futuro + timedelta(days=1), timedelta(hours=2)).status_code
         == 403
     )
+
+
+def test_politica_antigua_sin_historial_conserva_su_permiso(
+    client: TestClient, flujo_basico: dict[str, str], session_factory: sessionmaker[Session]
+) -> None:
+    ahora = datetime.now(UTC)
+    futuro = ahora + timedelta(days=2)
+    with session_factory.begin() as sesion:
+        tipo = TipoBien(nombre="Tipo con política histórica")
+        sesion.add(tipo)
+        sesion.flush()
+        anterior = PoliticaPrestamo(
+            nombre="Permiso anterior",
+            rol=Rol.ESTUDIANTE,
+            tipo_bien_id=tipo.id,
+            maximo_unidades=1,
+            duracion_maxima=3,
+            unidad_duracion=UnidadTiempo.DIAS,
+            vigente_desde=ahora - timedelta(days=1),
+        )
+        sesion.add_all(
+            [
+                anterior,
+                ReglasDelPrestamo(
+                    id_tipo_bien=tipo.id,
+                    tipo_solicitante="ESTUDIANTE",
+                    cantidad_maxima_bienes=1,
+                    cantidad_maxima_prestamos=1,
+                    permitido=True,
+                ),
+            ]
+        )
+    respuesta = publicar(
+        client,
+        flujo_basico,
+        item_type_id=str(tipo.id),
+        permitted=False,
+        valid_from=futuro.isoformat(),
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    for fecha, permitido in [(ahora, True), (futuro, False)]:
+        aplicable = client.get(
+            "/policies/applicable",
+            headers=encabezado(flujo_basico, "estudiante"),
+            params={"item_type_id": str(tipo.id), "starts_at": fecha.isoformat()},
+        )
+        assert aplicable.status_code == 200, aplicable.text
+        assert aplicable.json()["permitted"] is permitido
+    historial = client.get(f"/policies/{anterior.id}/history", headers=encabezado(flujo_basico))
+    assert historial.status_code == 200 and len(historial.json()) == 1
 
 
 def test_no_se_reactivan_politicas_modificadas_al_reiniciar(
@@ -480,7 +539,7 @@ def test_academico_guardar_actualizar_matricular_y_permisos(
     assert situacion.json()["creditos_cursando"] == 20
     assert Decimal(situacion.json()["promedio_acumulado"]) == Decimal("15.50")
     with session_factory() as sesion:
-        assert sesion.scalar(select(func.count()).select_from(AcademicRecord)) == 1
+        assert sesion.scalar(select(func.count()).select_from(InformacionAcademica)) == 1
     matricula = {
         "persona_id": flujo_basico["persona"],
         "id_semestre": periodo.json()["id_semestre"],
@@ -578,6 +637,7 @@ def test_prestamos_privados_y_devolucion_de_persona_inactiva(
         {"returned_at": "2000-01-01T00:00:00+00:00"},
         {"returned_at": "2099-01-01T00:00:00+00:00"},
         {"returned_at": "2026-01-01T00:00:00"},
+        {"condition": "   "},
     ],
 )
 def test_devolucion_invalida_no_cierra_el_prestamo(
@@ -598,6 +658,32 @@ def test_devolucion_invalida_no_cierra_el_prestamo(
         client.get("/inventory/units", headers=encabezado(flujo_basico)).json()[0]["state"]
         == "PRESTADA"
     )
+
+
+def test_estado_de_inventario_no_ignora_un_prestamo_abierto_historico(
+    client: TestClient,
+    flujo_basico: dict[str, str],
+    session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    preparar_entrega(client, flujo_basico, monkeypatch)
+    unidad_id = int(flujo_basico["unidad"])
+    # Simula una importación antigua con un estado de inventario desactualizado.
+    with session_factory.begin() as sesion:
+        unidad = sesion.get(UnidadFisica, unidad_id)
+        assert unidad is not None
+        unidad.estado = EstadoUnidad.DISPONIBLE
+
+    respuesta = client.patch(
+        f"/inventory/units/{unidad_id}/state",
+        headers=encabezado(flujo_basico),
+        json={"state": "MANTENIMIENTO", "reason": "Revisión técnica"},
+    )
+    assert respuesta.status_code == 409, respuesta.text
+    assert "préstamo abierto" in respuesta.json()["detail"]
+    with session_factory() as sesion:
+        unidad = sesion.get(UnidadFisica, unidad_id)
+        assert unidad is not None and unidad.estado == EstadoUnidad.DISPONIBLE
 
 
 def test_prestamo_vencido_mas_reserva_ocupan_el_cupo(
@@ -642,16 +728,16 @@ def test_categoria_inactiva_y_politica_vencida_no_se_eluden(
 ) -> None:
     inicio = datetime.now(UTC) + timedelta(days=1)
     with session_factory.begin() as sesion:
-        categoria = sesion.get(Category, int(flujo_basico["categoria"]))
+        categoria = sesion.get(Categoria, int(flujo_basico["categoria"]))
         assert categoria is not None
-        categoria.active = False
+        categoria.activo = False
     assert reservar(client, flujo_basico, inicio).status_code == 409
     with session_factory.begin() as sesion:
-        categoria = sesion.get(Category, int(flujo_basico["categoria"]))
+        categoria = sesion.get(Categoria, int(flujo_basico["categoria"]))
         assert categoria is not None
-        categoria.active = True
-        for politica in sesion.scalars(select(LoanPolicy)):
-            politica.valid_until = datetime.now(UTC)
+        categoria.activo = True
+        for politica in sesion.scalars(select(PoliticaPrestamo)):
+            politica.vigente_hasta = datetime.now(UTC)
     inicializar_base_datos(session_factory.kw["bind"])
     assert reservar(client, flujo_basico, inicio).status_code == 409
 

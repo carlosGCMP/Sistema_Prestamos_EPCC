@@ -16,10 +16,10 @@ from sqlalchemy import Connection, create_engine, inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.routes import install_error_handlers
-from app.core.settings import Settings
-from app.infrastructure import database
-from app.infrastructure.models import Category, ItemType
+from app.api.errores import instalar_manejadores_errores
+from app.core.configuracion import Configuracion
+from app.infrastructure import base_datos
+from app.infrastructure.modelos import Categoria, TipoBien
 
 
 def test_importar_aplicacion_no_abre_conexiones() -> None:
@@ -48,12 +48,12 @@ assert "app.conexion_python_base_datos" not in sys.modules
 
 
 def configurar_espera(monkeypatch: pytest.MonkeyPatch) -> None:
-    configuracion = Settings(
+    configuracion = Configuracion(
         _env_file=None,
         database_url="postgresql+psycopg://usuario:clave-secreta@localhost:5433/prueba",
         database_wait_seconds=1,
     )
-    monkeypatch.setattr(database, "get_settings", lambda: configuracion)
+    monkeypatch.setattr(base_datos, "obtener_configuracion", lambda: configuracion)
 
 
 def test_esperar_base_disponible(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -62,9 +62,9 @@ def test_esperar_base_disponible(monkeypatch: pytest.MonkeyPatch) -> None:
     conexion.__enter__ = Mock(return_value=conexion)
     conexion.__exit__ = Mock(return_value=None)
     conectar = Mock(return_value=conexion)
-    monkeypatch.setattr(database.psycopg, "connect", conectar)
+    monkeypatch.setattr(base_datos.psycopg, "connect", conectar)
 
-    database.esperar_base_datos()
+    base_datos.esperar_base_datos()
 
     conectar.assert_called_once_with(
         "postgresql://usuario:clave-secreta@localhost:5433/prueba", connect_timeout=2
@@ -76,12 +76,12 @@ def test_esperar_reintenta_antes_de_fallar(monkeypatch: pytest.MonkeyPatch) -> N
     configurar_espera(monkeypatch)
     conectar = Mock(side_effect=psycopg.OperationalError("rechazada"))
     dormir = Mock()
-    monkeypatch.setattr(database.psycopg, "connect", conectar)
-    monkeypatch.setattr(database.time, "monotonic", Mock(side_effect=[0, 0.25, 1]))
-    monkeypatch.setattr(database.time, "sleep", dormir)
+    monkeypatch.setattr(base_datos.psycopg, "connect", conectar)
+    monkeypatch.setattr(base_datos.time, "monotonic", Mock(side_effect=[0, 0.25, 1]))
+    monkeypatch.setattr(base_datos.time, "sleep", dormir)
 
     with pytest.raises(RuntimeError, match="docker compose up -d db") as error:
-        database.esperar_base_datos()
+        base_datos.esperar_base_datos()
 
     assert conectar.call_count == 2
     dormir.assert_called_once_with(0.75)
@@ -91,10 +91,12 @@ def test_esperar_reintenta_antes_de_fallar(monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_esperar_rechaza_controlador_incorrecto(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        database, "get_settings", lambda: Settings(database_url="sqlite:///:memory:")
+        base_datos,
+        "obtener_configuracion",
+        lambda: Configuracion(database_url="sqlite:///:memory:"),
     )
     with pytest.raises(ValueError, match="postgresql\\+psycopg"):
-        database.esperar_base_datos()
+        base_datos.esperar_base_datos()
 
 
 def test_obtener_motor_reutiliza_conexion_original(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,14 +105,14 @@ def test_obtener_motor_reutiliza_conexion_original(monkeypatch: pytest.MonkeyPat
     modulo.motor_base_datos = motor
     monkeypatch.setitem(sys.modules, modulo.__name__, modulo)
     esperar = Mock()
-    monkeypatch.setattr(database, "esperar_base_datos", esperar)
-    database.obtener_motor.cache_clear()
+    monkeypatch.setattr(base_datos, "esperar_base_datos", esperar)
+    base_datos.obtener_motor.cache_clear()
     try:
-        assert database.obtener_motor() is motor
-        assert database.obtener_motor() is motor
+        assert base_datos.obtener_motor() is motor
+        assert base_datos.obtener_motor() is motor
         esperar.assert_called_once_with()
     finally:
-        database.obtener_motor.cache_clear()
+        base_datos.obtener_motor.cache_clear()
         motor.dispose()
 
 
@@ -121,9 +123,9 @@ def test_crear_sesion_reutiliza_fabrica_original(monkeypatch: pytest.MonkeyPatch
     modulo.SesionBaseDatos = fabrica
     monkeypatch.setitem(sys.modules, modulo.__name__, modulo)
     obtener_motor = Mock(return_value=motor)
-    monkeypatch.setattr(database, "obtener_motor", obtener_motor)
+    monkeypatch.setattr(base_datos, "obtener_motor", obtener_motor)
     try:
-        with database.crear_sesion() as sesion:
+        with base_datos.crear_sesion() as sesion:
             assert sesion.get_bind() is motor
             assert sesion.autoflush is False
             assert sesion.expire_on_commit is False
@@ -138,12 +140,12 @@ def test_inicializar_sin_motor_usa_configuracion_original(
 ) -> None:
     motor = create_engine("sqlite+pysqlite:///:memory:")
     obtener_motor = Mock(return_value=motor)
-    monkeypatch.setattr(database, "obtener_motor", obtener_motor)
+    monkeypatch.setattr(base_datos, "obtener_motor", obtener_motor)
     try:
-        assert database.inicializar_base_datos() is motor
+        assert base_datos.inicializar_base_datos() is motor
         obtener_motor.assert_called_once_with()
         assert len(inspect(motor).get_table_names()) == 45
-        estados = database.Base.metadata.tables["estado_de_la_reserva"]
+        estados = base_datos.Base.metadata.tables["estado_de_la_reserva"]
         with motor.connect() as conexion:
             assert "PENDIENTE" in conexion.scalars(select(estados.c.nombre_estado)).all()
     finally:
@@ -153,18 +155,18 @@ def test_inicializar_sin_motor_usa_configuracion_original(
 def test_inicializar_crea_tablas_y_conserva_datos() -> None:
     motor = create_engine("sqlite+pysqlite:///:memory:")
     try:
-        assert database.inicializar_base_datos(motor) is motor
+        assert base_datos.inicializar_base_datos(motor) is motor
         with Session(motor) as sesion:
-            tipo = ItemType(name="Temporal")
+            tipo = TipoBien(nombre="Temporal")
             sesion.add(tipo)
             sesion.flush()
-            sesion.add(Category(name="No borrar", item_type_id=tipo.id))
+            sesion.add(Categoria(nombre="No borrar", tipo_bien_id=tipo.id))
             sesion.commit()
 
-        database.inicializar_base_datos(motor)
+        base_datos.inicializar_base_datos(motor)
 
         with Session(motor) as sesion:
-            assert sesion.scalar(select(Category.name)) == "No borrar"
+            assert sesion.scalar(select(Categoria.nombre)) == "No borrar"
         assert "solicitud_de_reserva" in inspect(motor).get_table_names()
     finally:
         motor.dispose()
@@ -177,8 +179,8 @@ def test_inicializar_revierte_catalogos_si_fallan_politicas(
 
     motor = create_engine("sqlite+pysqlite:///:memory:")
     try:
-        database.inicializar_base_datos(motor)
-        estados = database.Base.metadata.tables["estado_de_la_reserva"]
+        base_datos.inicializar_base_datos(motor)
+        estados = base_datos.Base.metadata.tables["estado_de_la_reserva"]
         with motor.begin() as conexion:
             conexion.execute(estados.delete())
 
@@ -188,7 +190,7 @@ def test_inicializar_revierte_catalogos_si_fallan_politicas(
 
         monkeypatch.setattr(semillas_politicas, "cargar_politicas_iniciales", fallar_carga)
         with pytest.raises(RuntimeError, match="Carga interrumpida"):
-            database.inicializar_base_datos(motor)
+            base_datos.inicializar_base_datos(motor)
 
         with motor.connect() as conexion:
             assert conexion.scalars(select(estados.c.nombre_estado)).all() == []
@@ -233,7 +235,7 @@ def test_esquema_incompatible_no_crea_otras_tablas(definicion: str, mensaje: str
         with motor.begin() as conexion:
             conexion.execute(text(f"CREATE TABLE categoria_del_bien ({definicion})"))
         with pytest.raises(RuntimeError, match=mensaje):
-            database.inicializar_base_datos(motor)
+            base_datos.inicializar_base_datos(motor)
         assert inspect(motor).get_table_names() == ["categoria_del_bien"]
     finally:
         motor.dispose()
@@ -245,14 +247,14 @@ def test_sesion_confirma_y_cierra(
     sesion = session_factory()
     cerrar = Mock(wraps=sesion.close)
     monkeypatch.setattr(sesion, "close", cerrar)
-    monkeypatch.setattr(database, "crear_sesion", lambda: sesion)
+    monkeypatch.setattr(base_datos, "crear_sesion", lambda: sesion)
 
-    with database.abrir_sesion() as actual:
-        actual.add(Category(name="Confirmada", item_type_id=1))
+    with base_datos.abrir_sesion() as actual:
+        actual.add(Categoria(nombre="Confirmada", tipo_bien_id=1))
 
     cerrar.assert_called_once()
     with session_factory() as consulta:
-        assert consulta.scalar(select(Category.name)) == "Confirmada"
+        assert consulta.scalar(select(Categoria.nombre)) == "Confirmada"
 
 
 def test_sesion_revierte_y_cierra_si_falla(
@@ -261,34 +263,34 @@ def test_sesion_revierte_y_cierra_si_falla(
     sesion = session_factory()
     cerrar = Mock(wraps=sesion.close)
     monkeypatch.setattr(sesion, "close", cerrar)
-    monkeypatch.setattr(database, "crear_sesion", lambda: sesion)
+    monkeypatch.setattr(base_datos, "crear_sesion", lambda: sesion)
 
     with pytest.raises(ValueError, match="operación interrumpida"):
-        with database.abrir_sesion() as actual:
-            actual.add(Category(name="Revertida", item_type_id=1))
+        with base_datos.abrir_sesion() as actual:
+            actual.add(Categoria(nombre="Revertida", tipo_bien_id=1))
             actual.flush()
             raise ValueError("operación interrumpida")
 
     cerrar.assert_called_once()
     with session_factory() as consulta:
-        assert consulta.scalar(select(Category)) is None
+        assert consulta.scalar(select(Categoria)) is None
 
 
 def test_commit_fallido_no_envia_respuesta_exitosa(
     session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with session_factory.begin() as sesion:
-        sesion.add(Category(name="Duplicada", item_type_id=1))
-    monkeypatch.setattr(database, "crear_sesion", session_factory)
+        sesion.add(Categoria(nombre="Duplicada", tipo_bien_id=1))
+    monkeypatch.setattr(base_datos, "crear_sesion", session_factory)
     aplicacion = FastAPI()
-    install_error_handlers(aplicacion)
+    instalar_manejadores_errores(aplicacion)
 
     @aplicacion.post("/prueba", status_code=201)
     def crear_duplicado(
-        sesion: Annotated[Session, Depends(database.obtener_sesion, scope="function")],
+        sesion: Annotated[Session, Depends(base_datos.obtener_sesion, scope="function")],
     ) -> dict[str, bool]:
         # Sin flush: el error debe detectarse al confirmar, antes de enviar el 201.
-        sesion.add(Category(name="Duplicada", item_type_id=1))
+        sesion.add(Categoria(nombre="Duplicada", tipo_bien_id=1))
         return {"creada": True}
 
     with TestClient(aplicacion) as cliente:
@@ -296,7 +298,7 @@ def test_commit_fallido_no_envia_respuesta_exitosa(
 
     assert respuesta.status_code == 409
     with session_factory() as consulta:
-        assert len(consulta.scalars(select(Category)).all()) == 1
+        assert len(consulta.scalars(select(Categoria)).all()) == 1
 
 
 def test_arranque_y_readiness(client: TestClient) -> None:

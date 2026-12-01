@@ -5,22 +5,23 @@
 | Archivo | Responsabilidad |
 | --- | --- |
 | `app/main.py` | Arranque, cierre, comprobaciones de salud y publicación del frontend. |
-| `app/infrastructure/database.py` | Espera de PostgreSQL, inicialización y sesiones. |
-| `app/infrastructure/schema.py` | Comprobación de tablas existentes, sin modificarlas. |
+| `app/infrastructure/base_datos.py` | Espera de PostgreSQL, inicialización y sesiones. |
+| `app/infrastructure/esquema.py` | Comprobación de tablas existentes, sin modificarlas. |
 | `app/conexion_python_base_datos.py` | Motor y fábrica de sesiones originales; no se modifica. |
-| `app/infrastructure/models.py` | Definición de las tablas que utiliza actualmente la API. |
+| `app/infrastructure/modelos.py` | Fachada de los modelos definidos en `modelos_*.py`. |
 | `app/infrastructure/modelos_sql.py` | Resto de las tablas del diseño SQL en español. |
 | `app/infrastructure/catalogos.py` | Inicialización idempotente de los estados y el tipo de evento. |
-| `app/api/routes.py` | Entradas HTTP y respuestas. |
-| `app/core/security.py` | Autenticación y permisos. |
-| `app/application/basic_use_cases.py` | Reglas de usuarios, inventario y reservas. |
+| `app/api/rutas.py` | Reúne las rutas HTTP que define cada módulo en `app/api/`. |
+| `app/core/seguridad.py` | Autenticación y permisos. |
+| `app/application/usuarios.py`, `catalogo.py`, `reservas.py` | Personas y cuentas, inventario y decisiones sobre reservas. |
 | `app/application/politicas.py` | Las siete políticas y su publicación por versiones. |
 | `app/application/prestamos.py` | Entrega, devolución y seguimiento del préstamo. |
 | `app/application/academico.py` | Registro manual de períodos, información y matrículas. |
 | `app/application/comun.py` | Errores, fechas UTC, bloqueos y auditoría compartidos. |
-| `app/api/modulos.py` | Rutas HTTP de los tres módulos nuevos. |
-| `frontend/app.js` | Formularios, botones y peticiones desde el navegador. |
-| `frontend/modulos.js` | Pantallas de políticas, préstamos y vinculación académica. |
+| `app/application/esquemas.py` y `esquemas_academicos.py` | Contrato de entrada y salida HTTP. |
+| `frontend/aplicacion.js` | Sesión, navegación y peticiones desde el navegador. |
+| `frontend/solicitud-reserva.js`, `reservas.js`, `prestamos.js` | Búsqueda y envío de solicitudes, bandeja de reservas, entrega y devolución. |
+| `frontend/interfaz.js` y `formularios.js` | Diálogos, tablas, fechas de Lima y envío de formularios. |
 
 ## Al iniciar
 
@@ -88,6 +89,14 @@ El navegador nunca se conecta directamente a PostgreSQL ni recibe `DATABASE_URL`
 Los permisos y las validaciones del servidor son obligatorios aunque el formulario
 ya haya validado los datos.
 
+Por ejemplo, `solicitud-reserva.js` envía `POST /reservations` con `unit_id`,
+`starts_at`, `ends_at` e `intended_use`. El esquema `SolicitudReserva` expone esos
+campos al cliente y los convierte en `unidad_id`, `inicio`, `fin` y `uso_previsto`
+para `solicitar_reserva()`. El modelo `Reserva` escribe `fecha_reserva` y
+`fecha_expiracion` en `solicitud_de_reserva`. Al confirmar se revalidan cupo,
+cruces, vigencia y acceso bajo bloqueo. Al entregar se conserva la política
+aprobada. La devolución cierra el préstamo y actualiza la unidad.
+
 ### Cómo usar una sesión
 
 Las rutas usan `Depends(obtener_sesion, scope="function")`. Las dependencias de
@@ -97,12 +106,12 @@ transacción y los errores del `commit` se detectan antes de devolver éxito.
 Para procesos fuera de HTTP:
 
 ```python
-from app.infrastructure.database import abrir_sesion, inicializar_base_datos
-from app.infrastructure.models import ItemType
+from app.infrastructure.base_datos import abrir_sesion, inicializar_base_datos
+from app.infrastructure.modelos import TipoBien
 
 inicializar_base_datos()
 with abrir_sesion() as sesion:
-    sesion.add(ItemType(name="Equipos de laboratorio"))
+    sesion.add(TipoBien(nombre="Equipos de laboratorio"))
 ```
 
 No hace falta llamar a `commit()` o `close()` dentro del bloque. Si una operación

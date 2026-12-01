@@ -8,27 +8,27 @@ from sqlalchemy import Connection, select
 from sqlalchemy.orm import Session
 
 from app.core.reglas import DIAS_POR_ROL, MAXIMO_BIENES
+from app.infrastructure.modelos import PoliticaPrestamo, Rol, TipoBien, UnidadTiempo
 from app.infrastructure.modelos_sql import ReglasDelPrestamo, VersionDeLaPolitica
-from app.infrastructure.models import ItemType, LoanPolicy, Role, TimeUnit
 
 
-def resumen_politica(politica: LoanPolicy, permitido: bool) -> dict[str, Any]:
+def resumen_politica(politica: PoliticaPrestamo, permitido: bool) -> dict[str, Any]:
     return {
         "policy_id": str(politica.id),
         "version": politica.version,
-        "role": politica.role.value if politica.role else None,
-        "item_type_id": str(politica.item_type_id),
-        "name": politica.name,
-        "max_units": politica.max_units,
-        "max_duration": politica.max_duration,
-        "duration_unit": politica.duration_unit.value,
+        "role": politica.rol.value if politica.rol else None,
+        "item_type_id": str(politica.tipo_bien_id),
+        "name": politica.nombre,
+        "max_units": politica.maximo_unidades,
+        "max_duration": politica.duracion_maxima,
+        "duration_unit": politica.unidad_duracion.value,
         "permitted": permitido,
-        "valid_from": politica.valid_from.isoformat(),
-        "valid_until": politica.valid_until.isoformat() if politica.valid_until else None,
+        "valid_from": politica.vigente_desde.isoformat(),
+        "valid_until": politica.vigente_hasta.isoformat() if politica.vigente_hasta else None,
     }
 
 
-def guardar_version(sesion: Session, politica: LoanPolicy, permitido: bool) -> None:
+def guardar_version(sesion: Session, politica: PoliticaPrestamo, permitido: bool) -> None:
     sesion.add(
         VersionDeLaPolitica(
             id_politica=politica.id,
@@ -41,10 +41,10 @@ def crear_predeterminadas(sesion: Session, tipo_id: int) -> None:
     for rol, dias in DIAS_POR_ROL.items():
         if (
             sesion.scalar(
-                select(LoanPolicy.id)
+                select(PoliticaPrestamo.id)
                 .where(
-                    LoanPolicy.item_type_id == tipo_id,
-                    LoanPolicy.role == Role(rol),
+                    PoliticaPrestamo.tipo_bien_id == tipo_id,
+                    PoliticaPrestamo.rol == Rol(rol),
                 )
                 .limit(1)
             )
@@ -64,15 +64,15 @@ def crear_predeterminadas(sesion: Session, tipo_id: int) -> None:
             else MAXIMO_BIENES
         )
         permitido = regla.permitido and maximo > 0 if regla else True
-        politica = LoanPolicy(
-            name=f"Política inicial: {rol.lower()}",
-            role=Role(rol),
-            item_type_id=tipo_id,
-            max_units=max(1, maximo),
-            max_duration=dias,
-            duration_unit=TimeUnit.DAYS,
-            allowed_modes=["RETIRO", "EN_SITIO"],
-            valid_from=datetime(1970, 1, 1, tzinfo=UTC),
+        politica = PoliticaPrestamo(
+            nombre=f"Política inicial: {rol.lower()}",
+            rol=Rol(rol),
+            tipo_bien_id=tipo_id,
+            maximo_unidades=max(1, maximo),
+            duracion_maxima=dias,
+            unidad_duracion=UnidadTiempo.DIAS,
+            modalidades_permitidas=["RETIRO", "EN_SITIO"],
+            vigente_desde=datetime(1970, 1, 1, tzinfo=UTC),
         )
         sesion.add(politica)
         sesion.flush()
@@ -93,5 +93,5 @@ def crear_predeterminadas(sesion: Session, tipo_id: int) -> None:
 def cargar_politicas_iniciales(conexion: Connection) -> None:
     # La conexión ya tiene una transacción de arranque. Aquí solo se hace flush.
     with Session(bind=conexion, autoflush=False) as sesion:
-        for identificador in sesion.scalars(select(ItemType.id)).all():
+        for identificador in sesion.scalars(select(TipoBien.id)).all():
             crear_predeterminadas(sesion, identificador)

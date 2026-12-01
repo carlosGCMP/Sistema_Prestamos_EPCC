@@ -1,14 +1,18 @@
-import { showToast } from "./ui.js?v=7";
+import { mostrarAviso } from "./interfaz.js?v=8";
 
-export function setLoading(button, loading) {
-  if (loading) {
-    button.dataset.previousText = button.textContent;
-    button.textContent = "Procesando…";
+export function indicarProcesamiento(boton, procesando) {
+  if (procesando) {
+    boton.dataset.textoAnterior = boton.textContent;
+    boton.textContent = "Procesando…";
   } else {
-    button.textContent = button.dataset.previousText;
-    delete button.dataset.previousText;
+    boton.textContent = boton.dataset.textoAnterior;
+    delete boton.dataset.textoAnterior;
   }
-  button.disabled = loading;
+  boton.disabled = procesando;
+}
+
+export function leerAccesorios(valor) {
+  return String(valor ?? "").split(",").map((accesorio) => accesorio.trim()).filter(Boolean);
 }
 
 function mensajeFormulario(formulario, boton) {
@@ -27,16 +31,16 @@ function mensajeFormulario(formulario, boton) {
 }
 
 // Los formularios de alta comparten el envío JSON y conservan los datos ante un error.
-export function crearEnvio(request) {
-  return async function submitJsonForm(formulario, ruta, convertir, confirmacion, refrescar) {
+export function crearEnvio(solicitarApi) {
+  return async function enviarFormularioJson(formulario, ruta, convertir, confirmacion, refrescar) {
     const boton = formulario.querySelector('button[type="submit"]');
     if (boton.disabled) return;
     const mensaje = mensajeFormulario(formulario, boton);
     mensaje.hidden = true;
-    setLoading(boton, true);
+    indicarProcesamiento(boton, true);
     try {
       const datos = convertir(new FormData(formulario));
-      await request(ruta, { method: "POST", body: JSON.stringify(datos) });
+      await solicitarApi(ruta, { method: "POST", body: JSON.stringify(datos) });
       formulario.reset();
     } catch (error) {
       mensaje.textContent = error.message;
@@ -44,13 +48,13 @@ export function crearEnvio(request) {
       mensaje.focus();
       return;
     } finally {
-      setLoading(boton, false);
+      indicarProcesamiento(boton, false);
     }
     try {
       await refrescar?.();
-      showToast(confirmacion);
+      mostrarAviso(confirmacion);
     } catch {
-      showToast(`${confirmacion} Pulsa Actualizar para recargar la vista.`, true);
+      mostrarAviso(`${confirmacion} Pulsa Actualizar para recargar la vista.`, true);
     }
   };
 }

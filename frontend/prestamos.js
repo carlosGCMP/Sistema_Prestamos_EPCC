@@ -1,17 +1,22 @@
+import { leerAccesorios } from "./formularios.js?v=8";
 import {
-  agregarFila, botonSeguro as boton, cantidadTexto, dateLabel, fechaLima, fechaLocal, fillSelect, makeCell,
-  mostrarDetalle, showToast,
-} from "./ui.js?v=7";
+  agregarFila, botonSeguro as boton, cantidadTexto, mostrarFechaLima, fechaLima, fechaLocal, llenarSelector, agregarCelda,
+  mostrarDetalle, mostrarAviso,
+} from "./interfaz.js?v=8";
 
-export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, abrirSancion }) {
+export function crearPrestamos({ solicitarApi, enviarFormularioJson, esAdministrador, refrescar, abrirSancion }) {
   let reservas = [];
+
+  async function cargarEntregas() {
+    actualizarReservas(await solicitarApi("/reservations?phase=EN_CURSO&limit=500"));
+  }
 
   function actualizarReservas(filas) {
     reservas = filas;
     const vigentes = filas.filter((reserva) => reserva.operational_state === "EN_CURSO");
     const control = formularioPrestamo.elements.reservation_id;
     const anterior = control.value;
-    fillSelect(control, vigentes,
+    llenarSelector(control, vigentes,
       (reserva) => `${reserva.unit_code} · ${reserva.unit_name} · ${reserva.applicant_name}`,
       vigentes.length ? "Selecciona una reserva" : "Sin entregas disponibles ahora");
     if (vigentes.length === 1) control.value = vigentes[0].id;
@@ -28,7 +33,7 @@ export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, ab
     fecha.value = reserva ? fechaLocal(reserva.ends_at) : "";
     fecha.max = fecha.value;
     document.querySelector("#loan-due-summary").textContent = reserva
-      ? `Devolución prevista al final de la reserva · ${dateLabel(reserva.ends_at)}`
+      ? `Devolución prevista al final de la reserva · ${mostrarFechaLima(reserva.ends_at)}`
       : "Aquí aparecen las reservas confirmadas cuando empieza su horario de retiro. Pulsa Actualizar para consultar.";
   }
   formularioPrestamo.elements.reservation_id.addEventListener("change", actualizarVencimiento);
@@ -37,20 +42,20 @@ export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, ab
     if (!reserva) return;
     const valor = formularioPrestamo.elements.due_date.value;
     document.querySelector("#loan-due-summary").textContent =
-      `Devolución prevista · ${dateLabel(valor ? fechaLima(valor) : reserva.ends_at)}`;
+      `Devolución prevista · ${mostrarFechaLima(valor ? fechaLima(valor) : reserva.ends_at)}`;
   });
   formularioPrestamo.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const reserva = reservaElegida();
     if (altaPrestamo.disabled || !reserva) return;
-    await submitJsonForm(formularioPrestamo, "/loans", (datos) => {
+    await enviarFormularioJson(formularioPrestamo, "/loans", (datos) => {
       const fecha = datos.get("due_date");
       return {
         origin_reservation_id: reserva.id,
         due_at: fecha && fecha !== fechaLocal(reserva.ends_at) ? fechaLima(fecha).toISOString() : reserva.ends_at,
         use_mode: datos.get("modalidad_uso"),
         delivered_condition: String(datos.get("condicion_entrega")).trim(),
-        delivered_accessories: String(datos.get("accesorios_entregados")).split(",").map((valor) => valor.trim()).filter(Boolean),
+        delivered_accessories: leerAccesorios(datos.get("accesorios_entregados")),
         notes: String(datos.get("notes")).trim() || null,
       };
     }, "Préstamo entregado.", refrescar);
@@ -82,12 +87,12 @@ export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, ab
       aceptar.disabled = true;
       errorDevolucion.hidden = true;
       try {
-        const condition = datos.get("condition").trim();
-        if (condition.length < 2) throw new Error("Indica la condición del bien con al menos dos caracteres.");
+        const condicion = datos.get("condition").trim();
+        if (condicion.length < 2) throw new Error("Indica la condición del bien con al menos dos caracteres.");
         const fecha = datos.get("returned_at");
-        await request(`/loans/${prestamo.id}/return`, { method: "POST", body: JSON.stringify({
-          condition,
-          accessories: datos.get("accessories").split(",").map((valor) => valor.trim()).filter(Boolean),
+        await solicitarApi(`/loans/${prestamo.id}/return`, { method: "POST", body: JSON.stringify({
+          condition: condicion,
+          accessories: leerAccesorios(datos.get("accessories")),
           disposition: datos.get("disposition"),
           returned_at: fecha ? fechaLima(fecha).toISOString() : null,
         }) });
@@ -97,9 +102,9 @@ export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, ab
         return;
       } finally { aceptar.disabled = false; }
       modalDevolucion.close();
-      showToast("Devolución registrada.");
+      mostrarAviso("Devolución registrada.");
       try { await refrescar(); }
-      catch { showToast("Devolución registrada. Pulsa Actualizar para revisar el resultado.", true); }
+      catch { mostrarAviso("Devolución registrada. Pulsa Actualizar para revisar el resultado.", true); }
     };
     modalDevolucion.showModal();
   }
@@ -114,9 +119,9 @@ export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, ab
 
   async function cargarPrestamos() {
     const consulta = ++consultaPrestamos;
-    const params = new URLSearchParams({ page: pagina, limit: limitePrestamos });
-    if (filtroPrestamos.value) params.set("filter_by", filtroPrestamos.value);
-    const resultado = await request(`/loans/overview?${params}`);
+    const parametros = new URLSearchParams({ page: pagina, limit: limitePrestamos });
+    if (filtroPrestamos.value) parametros.set("filter_by", filtroPrestamos.value);
+    const resultado = await solicitarApi(`/loans/overview?${parametros}`);
     if (consulta !== consultaPrestamos) return;
     const paginas = Math.max(1, Math.ceil(resultado.total / limitePrestamos));
     if (pagina > paginas) {
@@ -134,33 +139,32 @@ export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, ab
     const nombres = { ACTIVO: "En préstamo", VENCIDO: "Vencido", DEVUELTO: "Devuelto", CERRADO_POR_PERDIDA: "Cerrado por pérdida" };
     for (const prestamo of resultado.loans) {
       const valores = [prestamo.unit_code];
-      if (isAdmin()) valores.push(prestamo.applicant_name, prestamo.administrator_name, prestamo.origin_reservation_id);
-      valores.push(dateLabel(prestamo.starts_at), dateLabel(prestamo.due_at), nombres[prestamo.state] || prestamo.state);
-      if (isAdmin()) valores.push(`${prestamo.late_minutes} min`);
+      if (esAdministrador()) valores.push(prestamo.applicant_name, prestamo.administrator_name, prestamo.origin_reservation_id);
+      valores.push(mostrarFechaLima(prestamo.starts_at), mostrarFechaLima(prestamo.due_at), nombres[prestamo.state] || prestamo.state);
+      if (esAdministrador()) valores.push(`${prestamo.late_minutes} min`);
       const elemento = agregarFila(cuerpo, valores);
-      const acciones = makeCell(elemento, "");
-      if (isAdmin() && ["ACTIVO", "VENCIDO"].includes(prestamo.state)) {
+      const acciones = agregarCelda(elemento, "");
+      if (esAdministrador() && ["ACTIVO", "VENCIDO"].includes(prestamo.state)) {
         acciones.append(boton("Devolver", () => abrirDevolucion(prestamo)));
       }
-      if (isAdmin()) acciones.append(boton("Registrar sanción", () => abrirSancion(prestamo)));
+      if (esAdministrador()) acciones.append(boton("Registrar sanción", () => abrirSancion(prestamo)));
       acciones.append(boton("Detalle", () => mostrarDetalle(`Préstamo de ${prestamo.unit_code}`, [
         `Solicitante: ${prestamo.applicant_name}.`,
         `Condición al entregar: ${prestamo.delivered_condition}.`,
         `Accesorios entregados: ${prestamo.delivered_accessories.join(", ") || "Ninguno"}.`,
-        `Devolución: ${dateLabel(prestamo.returned_at)}. Condición: ${prestamo.returned_condition || "Pendiente"}.`,
+        `Devolución: ${mostrarFechaLima(prestamo.returned_at)}. Condición: ${prestamo.returned_condition || "Pendiente"}.`,
         `Política conservada: ${prestamo.applied_policy.name || "Sin nombre"}, versión ${prestamo.applied_policy.version || "histórica"}.`,
         `Duración autorizada: ${prestamo.applied_policy.max_duration} días. Máximo simultáneo: ${prestamo.applied_policy.max_units}.`,
       ])));
     }
     document.querySelector("#loans-empty").hidden = resultado.loans.length > 0;
-    actualizarReservas(reservas);
   }
 
   function cambiarPaginaPrestamos(nuevaPagina) {
     pagina = nuevaPagina;
     anteriorPrestamos.disabled = true;
     siguientePrestamos.disabled = true;
-    cargarPrestamos().catch((error) => showToast(error.message, true));
+    cargarPrestamos().catch((error) => mostrarAviso(error.message, true));
   }
   filtroPrestamos.addEventListener("change", () => cambiarPaginaPrestamos(1));
   anteriorPrestamos.addEventListener("click", () => cambiarPaginaPrestamos(pagina - 1));
@@ -175,12 +179,12 @@ export function crearPrestamos({ request, submitJsonForm, isAdmin, refrescar, ab
   }
 
   function limpiar() {
-    reservas = [];
     pagina = 1;
     consultaPrestamos++;
     formularioPrestamo.reset();
+    actualizarReservas([]);
     filtroPrestamos.value = "";
   }
 
-  return { cargar: cargarPrestamos, actualizarReservas, seleccionarReserva, limpiar };
+  return { cargar: cargarPrestamos, cargarEntregas, seleccionarReserva, limpiar };
 }

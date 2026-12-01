@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.infrastructure import models
+from app.infrastructure import modelos
 
 
 @pytest.mark.parametrize(
@@ -17,41 +17,41 @@ from app.infrastructure import models
             "modelos_tipos",
             (
                 "IDENTIFICADOR",
-                "Role",
-                "PersonState",
-                "UnitState",
-                "ReservationState",
-                "LoanState",
-                "UseMode",
-                "TimeUnit",
-                "enum_type",
-                "UTCDateTime",
+                "Rol",
+                "EstadoPersona",
+                "EstadoUnidad",
+                "EstadoReserva",
+                "EstadoPrestamo",
+                "ModalidadUso",
+                "UnidadTiempo",
+                "tipo_enumerado",
+                "FechaHoraUTC",
             ),
         ),
         (
             "modelos_personas",
             (
-                "Person",
-                "Account",
+                "Persona",
+                "Cuenta",
                 "Solicitante",
                 "Administrador",
-                "StudentProfile",
-                "TeacherProfile",
-                "AcademicRecord",
+                "PerfilEstudiante",
+                "PerfilDocente",
+                "InformacionAcademica",
             ),
         ),
-        ("modelos_inventario", ("ItemType", "Category", "Bien", "ItemCard", "PhysicalUnit")),
-        ("modelos_politicas", ("LoanPolicy",)),
-        ("modelos_reservas", ("Reservation",)),
-        ("modelos_prestamos", ("Loan", "Renewal")),
-        ("modelos_auditoria", ("AuditEvent",)),
+        ("modelos_inventario", ("TipoBien", "Categoria", "Bien", "FichaBien", "UnidadFisica")),
+        ("modelos_politicas", ("PoliticaPrestamo",)),
+        ("modelos_reservas", ("Reserva",)),
+        ("modelos_prestamos", ("Prestamo", "AmpliacionPrestamo")),
+        ("modelos_auditoria", ("EventoAuditoria",)),
     ],
 )
 def test_fachada_reexporta_los_mismos_modelos(modulo: str, nombres: tuple[str, ...]) -> None:
     dominio = import_module(f"app.infrastructure.{modulo}")
     for nombre in nombres:
-        assert nombre in models.__all__
-        assert getattr(models, nombre) is getattr(dominio, nombre)
+        assert nombre in modelos.__all__
+        assert getattr(modelos, nombre) is getattr(dominio, nombre)
 
 
 def test_importar_fachada_registra_modelos_sin_conectar() -> None:
@@ -66,8 +66,8 @@ psycopg.connect = conexion_prohibida
 
 from sqlalchemy import inspect
 from sqlalchemy.orm import configure_mappers
-from app.infrastructure import models
-from app.infrastructure.database import Base
+from app.infrastructure import modelos
+from app.infrastructure.base_datos import Base
 
 configure_mappers()
 assert len(Base.metadata.sorted_tables) == 45
@@ -75,9 +75,9 @@ for tabla in Base.metadata.tables.values():
     for clave in tabla.foreign_keys:
         assert clave.column.table.metadata is Base.metadata
 
-relaciones = inspect(models.Reservation).relationships
-assert relaciones["applicant"].mapper.class_ is models.Solicitante
-assert relaciones["unit"].mapper.class_ is models.PhysicalUnit
+relaciones = inspect(modelos.Reserva).relationships
+assert relaciones["solicitante"].mapper.class_ is modelos.Solicitante
+assert relaciones["unidad"].mapper.class_ is modelos.UnidadFisica
 assert "app.conexion_python_base_datos" not in sys.modules
 """
     resultado = subprocess.run(

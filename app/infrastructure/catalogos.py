@@ -2,15 +2,15 @@
 
 from sqlalchemy import Connection, insert, select
 
-from app.infrastructure.database import Base
-from app.infrastructure.models import LoanState, ReservationState
+from app.infrastructure.base_datos import Base
+from app.infrastructure.modelos import EstadoPrestamo, EstadoReserva
 
 
 def cargar_catalogos(conexion: Connection) -> None:
     """Añade los valores faltantes sin borrar ni duplicar los existentes."""
     catalogos: list[tuple[str, str, list[str]]] = [
-        ("estado_de_la_reserva", "nombre_estado", [estado.value for estado in ReservationState]),
-        ("estado_del_prestamo", "nombre_estado", [estado.value for estado in LoanState]),
+        ("estado_de_la_reserva", "nombre_estado", [estado.value for estado in EstadoReserva]),
+        ("estado_del_prestamo", "nombre_estado", [estado.value for estado in EstadoPrestamo]),
         ("estado_de_la_garantia", "nombre_estado", ["RECIBIDA", "DEVUELTA", "EJECUTADA"]),
         ("estado_de_la_incidencia", "nombre_estado", ["ABIERTA", "EN_REVISION", "RESUELTA"]),
         ("estado_de_la_sancion", "nombre_estado", ["ACTIVA", "APELADA", "CUMPLIDA", "ANULADA"]),

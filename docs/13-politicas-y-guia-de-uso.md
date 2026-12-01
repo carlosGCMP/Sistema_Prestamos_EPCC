@@ -80,6 +80,9 @@ el módulo de préstamos.
 - En **Políticas** se eligen tipo de bien, rol, permiso, cantidad y días. El nombre se
   genera a partir del tipo y el rol. Se puede personalizar o programar la vigencia.
 - Cada cambio se publica como **una versión nueva**, conservando el historial.
+- Si una política antigua aún toma su permiso de la regla compartida, al publicar
+  se registra primero ese permiso en su historial. Así la versión anterior conserva
+  el permiso que tenía hasta el fin de su vigencia.
 - Se utiliza la versión vigente para la fecha de inicio solicitada. Programar una
   versión futura no desactiva la anterior antes de tiempo.
 - Las reservas se validan al solicitar y otra vez al confirmar. Si una solicitud
@@ -140,8 +143,10 @@ reservas sigue dependiendo de las políticas del sistema.
 
 ### Sanciones
 
-Un administrador puede registrar una advertencia o un bloqueo de nuevas reservas
-desde un préstamo. El titular puede consultar y apelar la decisión. La apelación
+Un administrador puede registrar una advertencia o un bloqueo de reservas desde un
+préstamo. El código vigente comprueba el bloqueo al solicitar y al confirmar una
+pendiente. Una reserva ya confirmada y la devolución pueden continuar. El titular
+puede consultar y apelar la decisión. La apelación
 suspende el bloqueo hasta que se resuelva. Registrar una sanción exige motivo
 y conserva el historial. El alcance de esta versión cubre sanciones manuales y
 los recorridos descritos en la [guía de consolidación](17-consolidacion-implementada.md).
@@ -156,9 +161,9 @@ los recorridos descritos en la [guía de consolidación](17-consolidacion-implem
 
 ## Para quien mantiene el código
 
-Los módulos de negocio están en `app/application/politicas.py`, `prestamos.py` y
-`academico.py`. Comparten errores, fechas UTC y auditoría en `comun.py`.
-Las rutas nuevas están en `app/api/modulos.py`; el frontend utiliza JavaScript nativo.
+Los casos de uso están separados por módulo en `app/application/`. Comparten
+errores, fechas UTC y auditoría en `comun.py`. Las rutas se reúnen en
+`app/api/rutas.py`, y `frontend/aplicacion.js` coordina las pantallas.
 
 Se reutilizan las 45 tablas existentes, sin migraciones ni cambios en los SQL originales
 o en `app/conexion_python_base_datos.py`. Las políticas y reglas se escriben juntas;

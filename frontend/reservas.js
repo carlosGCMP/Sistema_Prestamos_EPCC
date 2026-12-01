@@ -1,108 +1,92 @@
 import {
-  addBadge, askConfirmation, askReason, botonAccion, dateLabel, makeCell, showToast,
-} from "./ui.js?v=7";
+  mostrarEstado, pedirConfirmacion, pedirMotivo, botonAccion, mostrarFechaLima, agregarCelda, mostrarAviso,
+} from "./interfaz.js?v=8";
 
 export function crearReservas({
-  request, isAdmin, puedeSolicitar, personaActual, actualizarEntregas, seleccionarOtroHorario, abrirEntrega,
+  solicitarApi, esAdministrador, puedeSolicitar, personaActual, seleccionarOtroHorario, abrirEntrega,
 }) {
-  async function loadReservations() {
-    const reservations = await request("/reservations");
-    actualizarEntregas(reservations);
-    const body = document.querySelector("#reservations-table");
-    body.replaceChildren();
-    for (const reservation of reservations) {
-      const row = document.createElement("tr");
-      makeCell(row, `${reservation.unit_code} · ${reservation.unit_name}`);
-      if (isAdmin()) makeCell(row, reservation.applicant_name);
-      makeCell(row, dateLabel(reservation.starts_at));
-      makeCell(row, dateLabel(reservation.ends_at));
-      makeCell(row, reservation.intended_use);
-      const fase = reservation.operational_state;
+  async function cargarReservas() {
+    const reservas = await solicitarApi(esAdministrador() ? "/reservations?prioritize=true" : "/reservations");
+    const cuerpo = document.querySelector("#reservations-table");
+    cuerpo.replaceChildren();
+    for (const reserva of reservas) {
+      const fila = document.createElement("tr");
+      agregarCelda(fila, `${reserva.unit_code} · ${reserva.unit_name}`);
+      if (esAdministrador()) agregarCelda(fila, reserva.applicant_name);
+      agregarCelda(fila, mostrarFechaLima(reserva.starts_at));
+      agregarCelda(fila, mostrarFechaLima(reserva.ends_at));
+      agregarCelda(fila, reserva.intended_use);
+      const fase = reserva.operational_state;
       const vencidaSinRevision = fase === "SIN_REVISION";
-      const titular = reservation.applicant_id === personaActual()?.applicant_id;
-      const puedeRechazar = isAdmin() && reservation.state === "PENDIENTE" && !titular;
-      addBadge(makeCell(row, ""), fase);
-      makeCell(row, reservation.decision_reason || (vencidaSinRevision ? "Llegó la hora de inicio sin confirmación." : null));
-      const actions = document.createElement("td");
-      if (puedeRechazar && fase === "PENDIENTE") {
-        const accept = document.createElement("button");
-        accept.className = "button small primary";
-        accept.type = "button";
-        accept.textContent = "Confirmar";
-        accept.addEventListener("click", () => decideReservation(reservation.id, true));
-        actions.append(accept, document.createTextNode(" "));
+      const titular = reserva.applicant_id === personaActual()?.applicant_id;
+      const puedeRechazar = esAdministrador() && reserva.state === "PENDIENTE";
+      mostrarEstado(agregarCelda(fila, ""), fase);
+      agregarCelda(fila, reserva.decision_reason || (vencidaSinRevision ? "Llegó la hora de inicio sin confirmación." : null));
+      const acciones = document.createElement("td");
+      if (puedeRechazar && !titular && fase === "PENDIENTE") {
+        acciones.append(botonAccion("Confirmar", () => decidirReserva(reserva.id, true), "primary"), " ");
       }
       if (puedeRechazar) {
-        const reject = document.createElement("button");
-        reject.className = "button small danger";
-        reject.type = "button";
-        reject.textContent = "Rechazar";
-        reject.addEventListener("click", () => decideReservation(reservation.id, false));
-        actions.append(reject, document.createTextNode(" "));
+        acciones.append(botonAccion("Rechazar", () => decidirReserva(reserva.id, false), "danger"), " ");
       }
-      if (["PENDIENTE", "CONFIRMADA"].includes(reservation.state) &&
-        (isAdmin() || ["PENDIENTE", "POR_INICIAR"].includes(fase)) && !(vencidaSinRevision && puedeRechazar)) {
-        const cancel = document.createElement("button");
-        cancel.className = "button small quiet";
-        cancel.type = "button";
-        cancel.textContent = "Cancelar";
-        cancel.addEventListener("click", () => cancelReservation(reservation.id));
-        actions.append(cancel);
+      if (["PENDIENTE", "CONFIRMADA"].includes(reserva.state) &&
+        (esAdministrador() || ["PENDIENTE", "POR_INICIAR"].includes(fase)) && !(vencidaSinRevision && puedeRechazar)) {
+        acciones.append(botonAccion("Cancelar", () => cancelarReserva(reserva.id), "quiet"));
       }
       if (vencidaSinRevision && titular && puedeSolicitar()) {
-        actions.append(botonAccion("Solicitar otro horario", async () => {
+        acciones.append(botonAccion("Solicitar otro horario", async () => {
           try {
-            const unidades = await request(`/inventory/units?search=${encodeURIComponent(reservation.unit_code)}`);
-            const unidad = unidades.find((entrada) => entrada.id === reservation.unit_id);
+            const unidades = await solicitarApi(`/inventory/units?search=${encodeURIComponent(reserva.unit_code)}`);
+            const unidad = unidades.find((entrada) => entrada.id === reserva.unit_id);
             if (!unidad) throw new Error("El ejemplar original no está en el catálogo.");
-            seleccionarOtroHorario(unidad, reservation.intended_use);
-          } catch (error) { showToast(error.message, true); }
+            seleccionarOtroHorario(unidad, reserva.intended_use);
+          } catch (error) { mostrarAviso(error.message, true); }
         }));
       }
-      if (isAdmin() && fase === "EN_CURSO") {
-        actions.append(botonAccion("Registrar entrega", async () => {
+      if (esAdministrador() && fase === "EN_CURSO") {
+        acciones.append(botonAccion("Registrar entrega", async () => {
           try {
-            await abrirEntrega(reservation.id);
-          } catch (error) { showToast(error.message, true); }
+            await abrirEntrega(reserva.id);
+          } catch (error) { mostrarAviso(error.message, true); }
         }));
       }
-      row.append(actions);
-      body.append(row);
+      fila.append(acciones);
+      cuerpo.append(fila);
     }
-    document.querySelector("#reservations-empty").hidden = reservations.length > 0;
+    document.querySelector("#reservations-empty").hidden = reservas.length > 0;
   }
 
-  async function decideReservation(reservationId, confirm) {
-    const reason = confirm ? null : await askReason(
+  async function decidirReserva(reservaId, confirmar) {
+    const motivo = confirmar ? null : await pedirMotivo(
       "Rechazar reserva",
       "Indica el motivo que se guardará en la solicitud.",
       "Rechazar",
     );
-    if (!confirm && !reason) return;
+    if (!confirmar && !motivo) return;
     try {
-      await request(`/reservations/${reservationId}/decision`, {
-        method: "POST", body: JSON.stringify({ confirm, reason: reason?.trim() || null }),
+      await solicitarApi(`/reservations/${reservaId}/decision`, {
+        method: "POST", body: JSON.stringify({ confirm: confirmar, reason: motivo?.trim() || null }),
       });
-      showToast(confirm ? "Reserva confirmada." : "Reserva rechazada.");
-      await loadReservations();
-    } catch (error) { showToast(error.message, true); }
+      mostrarAviso(confirmar ? "Reserva confirmada." : "Reserva rechazada.");
+      await cargarReservas();
+    } catch (error) { mostrarAviso(error.message, true); }
   }
 
-  async function cancelReservation(reservationId) {
-    const administrando = isAdmin();
+  async function cancelarReserva(reservaId) {
+    const administrando = esAdministrador();
     const motivo = administrando
-      ? await askReason("Cancelar reserva", "Indica el motivo que quedará en el historial.", "Cancelar reserva")
+      ? await pedirMotivo("Cancelar reserva", "Indica el motivo que quedará en el historial.", "Cancelar reserva")
       : null;
-    if (administrando ? !motivo : !await askConfirmation(
+    if (administrando ? !motivo : !await pedirConfirmacion(
       "Cancelar reserva", "La solicitud quedará cancelada en tu historial.", "Cancelar reserva",
     )) return;
     try {
       const consulta = motivo ? `?reason=${encodeURIComponent(motivo.trim())}` : "";
-      await request(`/reservations/${reservationId}/cancel${consulta}`, { method: "POST" });
-      showToast("Reserva cancelada.");
-      await loadReservations();
-    } catch (error) { showToast(error.message, true); }
+      await solicitarApi(`/reservations/${reservaId}/cancel${consulta}`, { method: "POST" });
+      mostrarAviso("Reserva cancelada.");
+      await cargarReservas();
+    } catch (error) { mostrarAviso(error.message, true); }
   }
 
-  return { cargar: loadReservations };
+  return { cargar: cargarReservas };
 }

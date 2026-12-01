@@ -16,17 +16,17 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.infrastructure.database import Base
+from app.infrastructure.base_datos import Base
 from app.infrastructure.modelos_tipos import (
     IDENTIFICADOR,
-    Role,
-    TimeUnit,
-    UTCDateTime,
-    enum_type,
+    FechaHoraUTC,
+    Rol,
+    UnidadTiempo,
+    tipo_enumerado,
 )
 
 
-class LoanPolicy(Base):
+class PoliticaPrestamo(Base):
     __tablename__ = "politicas_del_prestamo"
     __table_args__ = (
         UniqueConstraint(
@@ -39,27 +39,29 @@ class LoanPolicy(Base):
         ),
     )
     id: Mapped[int] = mapped_column("id_politica", IDENTIFICADOR, Identity(), primary_key=True)
-    name: Mapped[str] = mapped_column("nombre_politica", String(120))
-    role: Mapped[Role | None] = mapped_column("tipo_solicitante", enum_type(Role, "rol_politica"))
-    item_type_id: Mapped[int | None] = mapped_column(
+    nombre: Mapped[str] = mapped_column("nombre_politica", String(120))
+    rol: Mapped[Rol | None] = mapped_column("tipo_solicitante", tipo_enumerado(Rol, "rol_politica"))
+    tipo_bien_id: Mapped[int | None] = mapped_column(
         "id_tipo_bien", ForeignKey("tipo_de_bien.id_tipo_bien")
     )
     version: Mapped[int] = mapped_column("numero_version", Integer, default=1)
-    max_units: Mapped[int] = mapped_column("cantidad_maxima_bienes", Integer)
-    max_duration: Mapped[int] = mapped_column("tiempo_maximo_prestamo", Integer)
-    max_extension: Mapped[int] = mapped_column("tiempo_maximo_prorroga", Integer, default=0)
-    duration_unit: Mapped[TimeUnit] = mapped_column(
-        "unidad_tiempo", enum_type(TimeUnit, "unidad_tiempo")
+    maximo_unidades: Mapped[int] = mapped_column("cantidad_maxima_bienes", Integer)
+    duracion_maxima: Mapped[int] = mapped_column("tiempo_maximo_prestamo", Integer)
+    prorroga_maxima: Mapped[int] = mapped_column("tiempo_maximo_prorroga", Integer, default=0)
+    unidad_duracion: Mapped[UnidadTiempo] = mapped_column(
+        "unidad_tiempo", tipo_enumerado(UnidadTiempo, "unidad_tiempo")
     )
-    allowed_modes: Mapped[list[str]] = mapped_column("modalidades_permitidas", JSON, default=list)
-    requires_academic_eligibility: Mapped[bool] = mapped_column(
+    modalidades_permitidas: Mapped[list[str]] = mapped_column(
+        "modalidades_permitidas", JSON, default=list
+    )
+    requiere_vigencia_academica: Mapped[bool] = mapped_column(
         "requiere_vigencia_academica", Boolean, default=False
     )
-    guarantee_required: Mapped[bool] = mapped_column("requiere_garantia", Boolean, default=False)
-    allows_renewal: Mapped[bool] = mapped_column("permite_prorroga", Boolean, default=False)
-    max_renewals: Mapped[int] = mapped_column("cantidad_maxima_prorrogas", Integer, default=0)
-    late_grace_minutes: Mapped[int] = mapped_column("tolerancia_minutos", Integer, default=0)
-    fine_per_day: Mapped[Decimal] = mapped_column("multa_diaria", Numeric(10, 2), default=0)
-    valid_from: Mapped[datetime] = mapped_column("vigencia_inicio", UTCDateTime())
-    valid_until: Mapped[datetime | None] = mapped_column("vigencia_fin", UTCDateTime())
-    active: Mapped[bool] = mapped_column("activo", Boolean, default=True)
+    requiere_garantia: Mapped[bool] = mapped_column("requiere_garantia", Boolean, default=False)
+    permite_prorroga: Mapped[bool] = mapped_column("permite_prorroga", Boolean, default=False)
+    maximo_prorrogas: Mapped[int] = mapped_column("cantidad_maxima_prorrogas", Integer, default=0)
+    tolerancia_minutos: Mapped[int] = mapped_column("tolerancia_minutos", Integer, default=0)
+    multa_diaria: Mapped[Decimal] = mapped_column("multa_diaria", Numeric(10, 2), default=0)
+    vigente_desde: Mapped[datetime] = mapped_column("vigencia_inicio", FechaHoraUTC())
+    vigente_hasta: Mapped[datetime | None] = mapped_column("vigencia_fin", FechaHoraUTC())
+    activo: Mapped[bool] = mapped_column("activo", Boolean, default=True)

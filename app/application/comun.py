@@ -5,26 +5,29 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from app.core.reglas import ahora as ahora
+from app.infrastructure.modelos import (
+    EstadoPersona,
+    EventoAuditoria,
+    Persona,
+    Solicitante,
+    UnidadFisica,
+)
 from app.infrastructure.modelos_sql import HistorialDeCambios, TipoDeEvento
-from app.infrastructure.models import AuditEvent, Person, PersonState, PhysicalUnit, Solicitante
 
 
-class UseCaseError(Exception):
+class ErrorCasoUso(Exception):
     def __init__(self, status_code: int, detail: str) -> None:
         self.status_code = status_code
         self.detail = detail
         super().__init__(detail)
 
 
-def ahora() -> datetime:
-    return datetime.now(UTC)
-
-
 def instante_utc(valor: datetime, campo: str) -> datetime:
     if valor.tzinfo is None or valor.utcoffset() is None:
-        raise UseCaseError(422, f"{campo} debe incluir zona horaria")
+        raise ErrorCasoUso(422, f"{campo} debe incluir zona horaria")
     return valor.astimezone(UTC)
 
 
@@ -40,43 +43,44 @@ def dentro_del_horario(fecha: datetime) -> bool:
 
 def validar_horario_laboral(fecha: datetime, campo: str) -> None:
     if not dentro_del_horario(fecha):
-        raise UseCaseError(
+        raise ErrorCasoUso(
             422, f"{campo}: el horario de atención es de lunes a viernes, 09:00 a 18:00 (Lima)"
         )
 
 
-def bloquear_solicitante(sesion: Session, identificador: int) -> Person:
+def bloquear_solicitante(sesion: Session, identificador: int) -> Persona:
     solicitante = sesion.get(Solicitante, identificador)
     if solicitante is None:
-        raise UseCaseError(404, "Solicitante no encontrado")
+        raise ErrorCasoUso(404, "Solicitante no encontrado")
     persona = sesion.scalar(
-        select(Person)
-        .where(Person.id == solicitante.person_id)
+        select(Persona)
+        .where(Persona.id == solicitante.persona_id)
+        .options(selectinload(Persona.cuenta))
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if persona is None or persona.state != PersonState.ACTIVE:
-        raise UseCaseError(409, "La persona solicitante no está activa")
-    if persona.account is None or not persona.account.active:
-        raise UseCaseError(409, "Se requiere una cuenta activa")
+    if persona is None or persona.estado != EstadoPersona.ACTIVA:
+        raise ErrorCasoUso(409, "La persona solicitante no está activa")
+    if persona.cuenta is None or not persona.cuenta.activo:
+        raise ErrorCasoUso(409, "Se requiere una cuenta activa")
     return persona
 
 
-def bloquear_unidad(sesion: Session, identificador: int) -> PhysicalUnit:
+def bloquear_unidad(sesion: Session, identificador: int) -> UnidadFisica:
     unidad = sesion.scalar(
-        select(PhysicalUnit)
-        .where(PhysicalUnit.id == identificador)
+        select(UnidadFisica)
+        .where(UnidadFisica.id == identificador)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
     if unidad is None:
-        raise UseCaseError(404, "Unidad física no encontrada")
+        raise ErrorCasoUso(404, "Unidad física no encontrada")
     return unidad
 
 
-def audit(
+def registrar_auditoria(
     sesion: Session,
-    actor: Person | None,
+    actor: Persona | None,
     accion: str,
     entidad: str,
     identificador: int | str,
@@ -84,15 +88,15 @@ def audit(
 ) -> None:
     tipo = sesion.scalar(select(TipoDeEvento).where(TipoDeEvento.nombre_tipo_evento == "OPERACION"))
     if tipo is None:
-        raise UseCaseError(500, "Falta inicializar el catálogo de auditoría")
-    evento = AuditEvent(
-        actor_id=actor.account.id if actor and actor.account else None,
-        event_type_id=tipo.id_tipo_evento,
-        actor_type="USUARIO" if actor else "PROCESO_AUTOMATICO",
-        action=accion,
-        entity_type=entidad,
-        entity_id=str(identificador),
-        details=detalles or {},
+        raise ErrorCasoUso(500, "Falta inicializar el catálogo de auditoría")
+    evento = EventoAuditoria(
+        actor_id=actor.cuenta.id if actor and actor.cuenta else None,
+        tipo_evento_id=tipo.id_tipo_evento,
+        tipo_actor="USUARIO" if actor else "PROCESO_AUTOMATICO",
+        accion=accion,
+        tipo_entidad=entidad,
+        entidad_id=str(identificador),
+        detalles=detalles or {},
     )
     sesion.add(evento)
     sesion.flush()

@@ -19,105 +19,105 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.infrastructure.database import Base
+from app.infrastructure.base_datos import Base
 from app.infrastructure.modelos_tipos import (
     IDENTIFICADOR,
-    PersonState,
-    Role,
-    UTCDateTime,
-    enum_type,
+    EstadoPersona,
+    FechaHoraUTC,
+    Rol,
+    tipo_enumerado,
 )
 
 
-class Person(Base):
+class Persona(Base):
     __tablename__ = "persona"
     __table_args__ = (
         CheckConstraint("fecha_fin IS NULL OR fecha_fin > fecha_inicio", name="ck_fechas_persona"),
     )
     id: Mapped[int] = mapped_column("id_persona", IDENTIFICADOR, Identity(), primary_key=True)
-    first_names: Mapped[str] = mapped_column("nombres", String(100))
-    last_names: Mapped[str] = mapped_column("apellidos", String(100), default="")
+    nombres: Mapped[str] = mapped_column("nombres", String(100))
+    apellidos: Mapped[str] = mapped_column("apellidos", String(100), default="")
     cui: Mapped[str | None] = mapped_column(String(20), unique=True)
-    document_type: Mapped[str] = mapped_column("tipo_documento", String(20))
-    document_number: Mapped[str] = mapped_column("documento_identidad", String(20), unique=True)
-    institutional_email: Mapped[str] = mapped_column("correo", String(150), unique=True)
-    phone: Mapped[str | None] = mapped_column("telefono", String(20))
-    active: Mapped[bool] = mapped_column("activo", Boolean, default=True)
-    role: Mapped[Role] = mapped_column("rol", enum_type(Role, "rol_persona"))
-    school_affiliation: Mapped[str] = mapped_column("afiliacion", String(100))
-    start_date: Mapped[date] = mapped_column("fecha_inicio", Date)
-    end_date: Mapped[date | None] = mapped_column("fecha_fin", Date)
-    created_at: Mapped[datetime] = mapped_column(
-        "fecha_creacion", UTCDateTime(), server_default=func.now()
+    tipo_documento: Mapped[str] = mapped_column("tipo_documento", String(20))
+    numero_documento: Mapped[str] = mapped_column("documento_identidad", String(20), unique=True)
+    correo_institucional: Mapped[str] = mapped_column("correo", String(150), unique=True)
+    telefono: Mapped[str | None] = mapped_column("telefono", String(20))
+    activo: Mapped[bool] = mapped_column("activo", Boolean, default=True)
+    rol: Mapped[Rol] = mapped_column("rol", tipo_enumerado(Rol, "rol_persona"))
+    afiliacion: Mapped[str] = mapped_column("afiliacion", String(100))
+    fecha_inicio: Mapped[date] = mapped_column("fecha_inicio", Date)
+    fecha_fin: Mapped[date | None] = mapped_column("fecha_fin", Date)
+    fecha_registro: Mapped[datetime] = mapped_column(
+        "fecha_creacion", FechaHoraUTC(), server_default=func.now()
     )
-    account: Mapped[Account | None] = relationship(back_populates="person", uselist=False)
-    applicant: Mapped[Solicitante | None] = relationship(back_populates="person", uselist=False)
-    student_profile: Mapped[StudentProfile | None] = relationship(uselist=False)
-    teacher_profile: Mapped[TeacherProfile | None] = relationship(uselist=False)
-    academic_record: Mapped[AcademicRecord | None] = relationship(uselist=False)
+    cuenta: Mapped[Cuenta | None] = relationship(back_populates="persona", uselist=False)
+    solicitante: Mapped[Solicitante | None] = relationship(back_populates="persona", uselist=False)
+    perfil_estudiante: Mapped[PerfilEstudiante | None] = relationship(uselist=False)
+    perfil_docente: Mapped[PerfilDocente | None] = relationship(uselist=False)
+    informacion_academica: Mapped[InformacionAcademica | None] = relationship(uselist=False)
 
     @hybrid_property
-    def full_name(self) -> str:
-        return f"{self.first_names} {self.last_names}".strip()
+    def nombre_completo(self) -> str:
+        return f"{self.nombres} {self.apellidos}".strip()
 
-    @full_name.inplace.setter
-    def _nombre_completo(self, value: str) -> None:
+    @nombre_completo.inplace.setter
+    def _nombre_completo(self, valor: str) -> None:
         # Compatibilidad: no inventar apellidos al recibir un nombre sin desglosar.
-        self.first_names, self.last_names = value, ""
+        self.nombres, self.apellidos = valor, ""
 
-    @full_name.inplace.expression
+    @nombre_completo.inplace.expression
     @classmethod
     def _expresion_nombre(cls) -> ColumnElement[str]:
-        return func.trim(cls.first_names + " " + cls.last_names)
+        return func.trim(cls.nombres + " " + cls.apellidos)
 
     @hybrid_property
-    def state(self) -> PersonState:
-        return PersonState.ACTIVE if self.active else PersonState.INACTIVE
+    def estado(self) -> EstadoPersona:
+        return EstadoPersona.ACTIVA if self.activo else EstadoPersona.INACTIVA
 
-    @state.inplace.setter
-    def _estado(self, value: PersonState) -> None:
-        self.active = value == PersonState.ACTIVE
+    @estado.inplace.setter
+    def _estado(self, valor: EstadoPersona) -> None:
+        self.activo = valor == EstadoPersona.ACTIVA
 
-    @state.inplace.expression
+    @estado.inplace.expression
     @classmethod
     def _expresion_estado(cls) -> ColumnElement[str]:
         return case(
-            (cls.active.is_(True), PersonState.ACTIVE.value), else_=PersonState.INACTIVE.value
+            (cls.activo.is_(True), EstadoPersona.ACTIVA.value), else_=EstadoPersona.INACTIVA.value
         )
 
     @property
-    def is_admin(self) -> bool:
-        return self.account is not None and self.account.administrator is not None
+    def es_admin(self) -> bool:
+        return self.cuenta is not None and self.cuenta.administrador is not None
 
     @property
-    def applicant_id(self) -> int | None:
-        return self.applicant.id if self.applicant else None
+    def solicitante_id(self) -> int | None:
+        return self.solicitante.id if self.solicitante else None
 
 
-class Account(Base):
+class Cuenta(Base):
     __tablename__ = "cuenta"
     id: Mapped[int] = mapped_column("id_cuenta", IDENTIFICADOR, Identity(), primary_key=True)
-    person_id: Mapped[int] = mapped_column(
+    persona_id: Mapped[int] = mapped_column(
         "id_persona", ForeignKey("persona.id_persona"), unique=True
     )
-    username: Mapped[str] = mapped_column("nombre_usuario", String(50), unique=True)
-    password_hash: Mapped[str] = mapped_column("contrasena_hash", String(255))
-    status: Mapped[str] = mapped_column("estado", String(20), default="activa")
-    session_version: Mapped[int] = mapped_column("version_sesion", Integer, default=0)
-    last_login_at: Mapped[datetime | None] = mapped_column("ultimo_acceso", UTCDateTime())
-    created_at: Mapped[datetime] = mapped_column(
-        "fecha_creacion", UTCDateTime(), server_default=func.now()
+    usuario: Mapped[str] = mapped_column("nombre_usuario", String(50), unique=True)
+    hash_contrasena: Mapped[str] = mapped_column("contrasena_hash", String(255))
+    situacion: Mapped[str] = mapped_column("estado", String(20), default="activa")
+    version_sesion: Mapped[int] = mapped_column("version_sesion", Integer, default=0)
+    ultimo_acceso: Mapped[datetime | None] = mapped_column("ultimo_acceso", FechaHoraUTC())
+    fecha_registro: Mapped[datetime] = mapped_column(
+        "fecha_creacion", FechaHoraUTC(), server_default=func.now()
     )
-    person: Mapped[Person] = relationship(back_populates="account")
-    administrator: Mapped[Administrador | None] = relationship(uselist=False)
+    persona: Mapped[Persona] = relationship(back_populates="cuenta")
+    administrador: Mapped[Administrador | None] = relationship(uselist=False)
 
     @property
-    def active(self) -> bool:
-        return self.status == "activa"
+    def activo(self) -> bool:
+        return self.situacion == "activa"
 
-    @active.setter
-    def active(self, valor: bool) -> None:
-        self.status = "activa" if valor else "inactiva"
+    @activo.setter
+    def activo(self, valor: bool) -> None:
+        self.situacion = "activa" if valor else "inactiva"
 
 
 class Solicitante(Base):
@@ -125,72 +125,70 @@ class Solicitante(Base):
 
     __tablename__ = "solicitante"
     id: Mapped[int] = mapped_column("id_solicitante", IDENTIFICADOR, Identity(), primary_key=True)
-    person_id: Mapped[int] = mapped_column(
+    persona_id: Mapped[int] = mapped_column(
         "id_persona", ForeignKey("persona.id_persona"), unique=True
     )
-    account_id: Mapped[int] = mapped_column(
-        "id_cuenta", ForeignKey("cuenta.id_cuenta"), unique=True
+    cuenta_id: Mapped[int] = mapped_column("id_cuenta", ForeignKey("cuenta.id_cuenta"), unique=True)
+    fecha_registro: Mapped[datetime] = mapped_column(
+        "fecha_creacion", FechaHoraUTC(), server_default=func.now()
     )
-    created_at: Mapped[datetime] = mapped_column(
-        "fecha_creacion", UTCDateTime(), server_default=func.now()
-    )
-    person: Mapped[Person] = relationship(back_populates="applicant")
+    persona: Mapped[Persona] = relationship(back_populates="solicitante")
 
 
 class Administrador(Base):
     __tablename__ = "administrador"
     id: Mapped[int] = mapped_column("id_administrador", IDENTIFICADOR, Identity(), primary_key=True)
-    account_id: Mapped[int] = mapped_column(
-        "id_cuenta", ForeignKey("cuenta.id_cuenta"), unique=True
-    )
+    cuenta_id: Mapped[int] = mapped_column("id_cuenta", ForeignKey("cuenta.id_cuenta"), unique=True)
 
 
-class StudentProfile(Base):
+class PerfilEstudiante(Base):
     __tablename__ = "solicitante_estudiante"
-    applicant_id: Mapped[int] = mapped_column(
+    solicitante_id: Mapped[int] = mapped_column(
         "id_solicitante", ForeignKey("solicitante.id_solicitante"), primary_key=True
     )
-    person_id: Mapped[int] = mapped_column(
+    persona_id: Mapped[int] = mapped_column(
         "id_persona", ForeignKey("persona.id_persona"), unique=True
     )
-    university_code: Mapped[str] = mapped_column("codigo_universitario", String(20), unique=True)
-    program: Mapped[str] = mapped_column("programa_academico", String(100))
-    semester: Mapped[int] = mapped_column("semestre", Integer)
+    codigo_universitario: Mapped[str] = mapped_column(
+        "codigo_universitario", String(20), unique=True
+    )
+    programa: Mapped[str] = mapped_column("programa_academico", String(100))
+    semestre: Mapped[int] = mapped_column("semestre", Integer)
 
 
-class TeacherProfile(Base):
+class PerfilDocente(Base):
     __tablename__ = "solicitante_docente"
-    applicant_id: Mapped[int] = mapped_column(
+    solicitante_id: Mapped[int] = mapped_column(
         "id_solicitante", ForeignKey("solicitante.id_solicitante"), primary_key=True
     )
-    person_id: Mapped[int] = mapped_column(
+    persona_id: Mapped[int] = mapped_column(
         "id_persona", ForeignKey("persona.id_persona"), unique=True
     )
-    institutional_code: Mapped[str] = mapped_column("codigo_docente", String(20), unique=True)
-    specialty: Mapped[str] = mapped_column("especialidad", String(120))
-    department: Mapped[str] = mapped_column("departamento", String(100), default="EPCC")
-    position: Mapped[str] = mapped_column("cargo", String(100), default="Docente")
+    codigo_institucional: Mapped[str] = mapped_column("codigo_docente", String(20), unique=True)
+    especialidad: Mapped[str] = mapped_column("especialidad", String(120))
+    departamento: Mapped[str] = mapped_column("departamento", String(100), default="EPCC")
+    cargo: Mapped[str] = mapped_column("cargo", String(100), default="Docente")
 
 
-class AcademicRecord(Base):
+class InformacionAcademica(Base):
     __tablename__ = "informacion_estudiante"
     id: Mapped[int] = mapped_column("id_informacion", IDENTIFICADOR, Identity(), primary_key=True)
-    applicant_id: Mapped[int] = mapped_column(
+    solicitante_id: Mapped[int] = mapped_column(
         "id_solicitante", ForeignKey("solicitante_estudiante.id_solicitante"), unique=True
     )
-    person_id: Mapped[int] = mapped_column(
+    persona_id: Mapped[int] = mapped_column(
         "id_persona", ForeignKey("persona.id_persona"), unique=True
     )
-    average: Mapped[Decimal] = mapped_column("promedio_acumulado", Numeric(4, 2), default=0)
-    passed_credits: Mapped[int] = mapped_column("creditos_aprobados", Integer, default=0)
-    failed_credits: Mapped[int] = mapped_column("creditos_reprobados", Integer, default=0)
-    current_credits: Mapped[int] = mapped_column("creditos_cursando", Integer, default=0)
-    status: Mapped[str] = mapped_column("situacion", String(30))
-    term: Mapped[str] = mapped_column("periodo", String(30))
-    checked_at: Mapped[datetime] = mapped_column(
-        "fecha_verificacion", UTCDateTime(), server_default=func.now()
+    promedio: Mapped[Decimal] = mapped_column("promedio_acumulado", Numeric(4, 2), default=0)
+    creditos_aprobados: Mapped[int] = mapped_column("creditos_aprobados", Integer, default=0)
+    creditos_reprobados: Mapped[int] = mapped_column("creditos_reprobados", Integer, default=0)
+    creditos_cursando: Mapped[int] = mapped_column("creditos_cursando", Integer, default=0)
+    situacion: Mapped[str] = mapped_column("situacion", String(30))
+    periodo: Mapped[str] = mapped_column("periodo", String(30))
+    fecha_verificacion: Mapped[datetime] = mapped_column(
+        "fecha_verificacion", FechaHoraUTC(), server_default=func.now()
     )
-    valid_until: Mapped[datetime | None] = mapped_column("valido_hasta", UTCDateTime())
+    vigente_hasta: Mapped[datetime | None] = mapped_column("valido_hasta", FechaHoraUTC())
     __table_args__ = (
         CheckConstraint(
             "promedio_acumulado >= 0 AND creditos_aprobados >= 0 "

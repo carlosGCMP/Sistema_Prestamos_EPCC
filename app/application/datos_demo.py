@@ -5,21 +5,26 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.application import academico, prestamos
-from app.application import basic_use_cases as basicos
-from app.application.comun import APERTURA, CIERRE, ZONA_LIMA, ahora, audit
-from app.application.politicas import validar_reserva
-from app.application.schemas import ItemCreate, LoanCreate, PersonCreate, ReturnCreate, UnitCreate
-from app.application.schemas_academicos import MatriculaCrear, PeriodoCrear, RegistroAcademicoCrear
-from app.infrastructure.modelos_sql import RegistroDeReserva
-from app.infrastructure.models import (
-    Person,
-    PhysicalUnit,
-    Reservation,
-    ReservationState,
-    Role,
-    UseMode,
+from app.application import academico, catalogo, prestamos, reservas, usuarios
+from app.application.comun import APERTURA, CIERRE, ZONA_LIMA, ahora, registrar_auditoria
+from app.application.esquemas import (
+    AltaFichaBien,
+    AltaPersona,
+    AltaPrestamo,
+    AltaUnidad,
+    RegistroDevolucion,
 )
+from app.application.esquemas_academicos import MatriculaCrear, PeriodoCrear, RegistroAcademicoCrear
+from app.application.politicas import validar_reserva
+from app.infrastructure.modelos import (
+    EstadoReserva,
+    ModalidadUso,
+    Persona,
+    Reserva,
+    Rol,
+    UnidadFisica,
+)
+from app.infrastructure.modelos_sql import RegistroDeReserva
 
 # Credenciales PÚBLICAS y exclusivas para esta demo local. Se almacenan con Argon2.
 CLAVE_ADMIN_DEMO = "contra123456"
@@ -29,80 +34,82 @@ DOCENTES_ADICIONALES = tuple(f"demo_docente{n}" for n in range(2, 6))
 USUARIOS_EVALUACION = (*USUARIOS_DEMO, *DOCENTES_ADICIONALES, "demo_administrativo")
 
 
-def _crear_personas(sesion: Session, fecha: date, evaluacion: bool) -> list[Person]:
-    personas: list[Person] = []
+def _crear_personas(sesion: Session, fecha: date, evaluacion: bool) -> list[Persona]:
+    personas: list[Persona] = []
     perfiles = [
-        ("Administración", Role.ADMINISTRATIVE),
-        ("Estudiante Uno", Role.STUDENT),
-        ("Estudiante Dos", Role.STUDENT),
-        ("Docente", Role.TEACHER),
+        ("Administración", Rol.ADMINISTRATIVO),
+        ("Estudiante Uno", Rol.ESTUDIANTE),
+        ("Estudiante Dos", Rol.ESTUDIANTE),
+        ("Docente", Rol.DOCENTE),
     ]
-    usuarios = USUARIOS_EVALUACION if evaluacion else USUARIOS_DEMO
+    nombres_usuario = USUARIOS_EVALUACION if evaluacion else USUARIOS_DEMO
     if evaluacion:
-        perfiles.extend((f"Docente {n}", Role.TEACHER) for n in range(2, 6))
-        perfiles.append(("Personal administrativo", Role.ADMINISTRATIVE))
+        perfiles.extend((f"Docente {n}", Rol.DOCENTE) for n in range(2, 6))
+        perfiles.append(("Personal administrativo", Rol.ADMINISTRATIVO))
     for numero, ((nombre, rol), usuario) in enumerate(
-        zip(perfiles, usuarios, strict=True), start=1
+        zip(perfiles, nombres_usuario, strict=True), start=1
     ):
-        estudiante = rol == Role.STUDENT
-        datos = PersonCreate(
-            document_type="DEMO",
-            document_number=f"DEMO-{numero:04}",
-            first_names=nombre,
-            last_names="Demostración",
+        estudiante = rol == Rol.ESTUDIANTE
+        datos = AltaPersona(
+            tipo_documento="DEMO",
+            numero_documento=f"DEMO-{numero:04}",
+            nombres=nombre,
+            apellidos="Demostración",
             cui=f"DEMO-CUI-{numero}" if estudiante else None,
-            institutional_email=f"{usuario}@example.test",
-            role=rol,
-            is_admin=numero == 1,
-            school_affiliation="EPCC",
-            start_date=fecha,
-            username=usuario,
-            password=CLAVE_ADMIN_DEMO if numero == 1 else CLAVE_DEMO,
-            student_code=f"DEMO-EST-{numero}" if estudiante else None,
-            program="Ciencia de la Computación" if estudiante else None,
-            semester=5 if estudiante else None,
-            teacher_code=f"DEMO-DOC-{numero - 3:02}" if rol == Role.TEACHER else None,
-            specialty="Computación" if rol == Role.TEACHER else None,
+            correo_institucional=f"{usuario}@example.test",
+            rol=rol,
+            es_admin=numero == 1,
+            afiliacion="EPCC",
+            fecha_inicio=fecha,
+            usuario=usuario,
+            contrasena=CLAVE_ADMIN_DEMO if numero == 1 else CLAVE_DEMO,
+            codigo_estudiante=f"DEMO-EST-{numero}" if estudiante else None,
+            programa="Ciencia de la Computación" if estudiante else None,
+            semestre=5 if estudiante else None,
+            codigo_docente=f"DEMO-DOC-{numero - 3:02}" if rol == Rol.DOCENTE else None,
+            especialidad="Computación" if rol == Rol.DOCENTE else None,
         )
-        persona = basicos.create_person(sesion, datos, personas[0] if personas else None)
+        persona = usuarios.crear_persona(sesion, datos, personas[0] if personas else None)
         personas.append(persona)
     return personas
 
 
-def _crear_inventario(sesion: Session, admin: Person, evaluacion: bool) -> list[PhysicalUnit]:
-    unidades: list[PhysicalUnit] = []
-    adicionales: list[PhysicalUnit] = []
+def _crear_inventario(sesion: Session, admin: Persona, evaluacion: bool) -> list[UnidadFisica]:
+    unidades: list[UnidadFisica] = []
+    adicionales: list[UnidadFisica] = []
     for nombre, prefijo, cantidad, accesorios in [
         ("Laptops", "LAP", 4, ["Cargador"]),
         ("Proyectores", "PRO", 2, ["Cable HDMI", "Control"]),
     ]:
-        tipo = basicos.new_item_type(sesion, f"DEMO - {nombre}", True, admin)
-        categoria = basicos.new_category(sesion, f"{nombre} de demostración", None, admin, tipo.id)
+        tipo = catalogo.crear_tipo_bien(sesion, f"DEMO - {nombre}", True, admin)
+        categoria = catalogo.crear_categoria(
+            sesion, f"{nombre} de demostración", None, admin, tipo.id
+        )
         total = cantidad + 7 if evaluacion else cantidad
         for numero in range(1, total + 1):
             codigo = f"DEMO-{prefijo}-{numero:03}"
-            ficha = basicos.new_item(
+            ficha = catalogo.crear_ficha(
                 sesion,
-                ItemCreate(
-                    category_id=categoria.id,
-                    name=f"{nombre} demo {numero}",
-                    description="Bien ficticio para evaluación; no representa inventario real.",
-                    attributes={"Uso": "Demostración"},
+                AltaFichaBien(
+                    categoria_id=categoria.id,
+                    nombre=f"{nombre} demo {numero}",
+                    descripcion="Bien ficticio para evaluación; no representa inventario real.",
+                    caracteristicas={"Uso": "Demostración"},
                 ),
                 admin,
             )
             destino = unidades if numero <= cantidad else adicionales
             destino.append(
-                basicos.new_unit(
+                catalogo.crear_unidad(
                     sesion,
-                    UnitCreate(
-                        item_card_id=ficha.id,
-                        inventory_code=codigo,
-                        serial_number=f"SERIE-{codigo}",
-                        location="Laboratorio de demostración",
-                        custody="Administración demo",
-                        condition="Bueno",
-                        accessories=accesorios,
+                    AltaUnidad(
+                        ficha_id=ficha.id,
+                        codigo_inventario=codigo,
+                        numero_serie=f"SERIE-{codigo}",
+                        ubicacion="Laboratorio de demostración",
+                        custodia="Administración demo",
+                        condicion="Bueno",
+                        accesorios=accesorios,
                     ),
                     admin,
                 )
@@ -112,40 +119,40 @@ def _crear_inventario(sesion: Session, admin: Person, evaluacion: bool) -> list[
 
 def _reserva_en_curso(
     sesion: Session,
-    persona: Person,
-    unidad: PhysicalUnit,
-    admin: Person,
+    persona: Persona,
+    unidad: UnidadFisica,
+    admin: Persona,
     inicio: datetime,
     fin: datetime,
-) -> Reservation:
+) -> Reserva:
     """Fotografía de una aprobación ficticia previa, útil para entregar hoy.
 
     Solo el cargador crea esta reserva ya iniciada. La API conserva su prohibición
     de solicitar o confirmar en el pasado; no se altera el reloj del aplicativo.
     """
     politica = validar_reserva(sesion, persona, unidad, inicio, fin)
-    assert persona.applicant is not None
-    reserva = Reservation(
-        applicant_id=persona.applicant.id,
-        unit_id=unidad.id,
-        starts_at=inicio,
-        ends_at=fin,
-        intended_use="Demostración: reserva aprobada antes del inicio",
-        state=ReservationState.CONFIRMED,
+    assert persona.solicitante is not None
+    reserva = Reserva(
+        solicitante_id=persona.solicitante.id,
+        unidad_id=unidad.id,
+        inicio=inicio,
+        fin=fin,
+        uso_previsto="Demostración: reserva aprobada antes del inicio",
+        estado=EstadoReserva.CONFIRMADA,
     )
     sesion.add(reserva)
     sesion.flush()
     sesion.add(
         RegistroDeReserva(
             id_solicitud=reserva.id,
-            id_solicitante=reserva.applicant_id,
+            id_solicitante=reserva.solicitante_id,
             id_unidad_fisica=unidad.id,
             fecha_reserva=inicio,
             fecha_expiracion=fin,
-            estado=ReservationState.CONFIRMED.value,
+            estado=EstadoReserva.CONFIRMADA.value,
         )
     )
-    audit(
+    registrar_auditoria(
         sesion,
         admin,
         "RESERVA_CONFIRMADA",
@@ -197,13 +204,13 @@ def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
         reserva = _reserva_en_curso(sesion, persona, unidad, admin, historico, fin)
         prestamo = prestamos.entregar(
             sesion,
-            LoanCreate(
-                origin_reservation_id=reserva.id,
-                due_at=reserva.ends_at,
-                use_mode=UseMode.TAKE_HOME,
-                delivered_condition="Bueno",
-                delivered_accessories=unidad.accessories,
-                notes="Entrega ficticia de demostración",
+            AltaPrestamo(
+                reserva_origen_id=reserva.id,
+                vencimiento=reserva.fin,
+                modalidad=ModalidadUso.RETIRO,
+                condicion_entrega="Bueno",
+                accesorios_entregados=unidad.accesorios,
+                observaciones="Entrega ficticia de demostración",
             ),
             admin,
             instante=historico,
@@ -212,9 +219,9 @@ def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
             prestamos.devolver(
                 sesion,
                 prestamo.id,
-                ReturnCreate(
-                    condition="Bueno",
-                    accessories=unidad.accessories,
+                RegistroDevolucion(
+                    condicion="Bueno",
+                    accesorios=unidad.accesorios,
                 ),
                 admin,
                 instante=historico + timedelta(hours=1),
@@ -228,7 +235,7 @@ def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
         inicio = siguiente
         fin = siguiente + timedelta(hours=3)
     _reserva_en_curso(sesion, estudiante1, unidades[1], admin, inicio, fin)
-    basicos.create_reservation(
+    reservas.solicitar_reserva(
         sesion,
         estudiante2,
         unidades[2].id,
@@ -236,7 +243,7 @@ def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
         siguiente + timedelta(hours=4),
         "Demostración: solicitud pendiente de aprobación",
     )
-    futura = basicos.create_reservation(
+    futura = reservas.solicitar_reserva(
         sesion,
         docente,
         unidades[3].id,
@@ -244,7 +251,7 @@ def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
         siguiente + timedelta(days=7),
         "Demostración: reserva docente de siete días",
     )
-    basicos.decide_reservation(sesion, futura.id, admin, True, None)
+    reservas.decidir_reserva(sesion, futura.id, admin, True, None)
 
     periodo = academico.crear_periodo(
         sesion,

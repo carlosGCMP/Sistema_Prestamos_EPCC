@@ -1,7 +1,7 @@
-import { cantidadTexto, dateLabel, fechaLima, fillSelect, makeCell } from "./ui.js?v=7";
+import { cantidadTexto, mostrarFechaLima, fechaLima, llenarSelector, agregarCelda } from "./interfaz.js?v=8";
 
 // Reportes solo consulta datos: no crea ni modifica registros.
-export function crearReportes({ request, isAdmin }) {
+export function crearReportes({ solicitarApi, esAdministrador }) {
   const vista = document.querySelector("#reports-view");
   const boton = document.querySelector("#reports-refresh");
   const fecha = document.querySelector("#reports-date");
@@ -44,14 +44,14 @@ export function crearReportes({ request, isAdmin }) {
   }
 
   async function cargar() {
-    if (!isAdmin() || boton.disabled) return;
+    if (!esAdministrador() || boton.disabled) return;
     boton.disabled = true;
     boton.textContent = "Actualizando…";
     vista.setAttribute("aria-busy", "true");
     error.hidden = true;
     try {
-      const datos = await request("/reports/summary");
-      if (!isAdmin()) return; // La sesión pudo cerrarse durante la consulta.
+      const datos = await solicitarApi("/reports/summary");
+      if (!esAdministrador()) return; // La sesión pudo cerrarse durante la consulta.
       totales.forEach((elemento) => {
         elemento.textContent = datos[elemento.dataset.reportTotal];
       });
@@ -78,28 +78,28 @@ export function crearReportes({ request, isAdmin }) {
   let consulta = null;
 
   async function cargarFiltros() {
-    const [personas, unidades] = await Promise.all([request("/people?limit=500"), request("/inventory/units?limit=500")]);
-    fillSelect(filtro.elements.person_id, personas, (p) => [p.full_name, p.cui].filter(Boolean).join(" · "), "Cualquier usuario");
-    fillSelect(filtro.elements.unit_id, unidades, (u) => `${u.inventory_code} · ${u.item_name}`, "Cualquier ejemplar");
+    const [personas, unidades] = await Promise.all([solicitarApi("/people?limit=500"), solicitarApi("/inventory/units?limit=500")]);
+    llenarSelector(filtro.elements.person_id, personas, (p) => [p.full_name, p.cui].filter(Boolean).join(" · "), "Cualquier usuario");
+    llenarSelector(filtro.elements.unit_id, unidades, (u) => `${u.inventory_code} · ${u.item_name}`, "Cualquier ejemplar");
   }
 
   async function seguimiento() {
-    if (!consulta || !isAdmin()) return;
+    if (!consulta || !esAdministrador()) return;
     const solicitada = consulta;
     anterior.disabled = true;
     siguiente.disabled = true;
     seguimientoEstado.textContent = "Consultando…";
     try {
-      const params = new URLSearchParams(consulta);
-      params.set("page", pagina);
-      const datos = await request(`/reports/tracking?${params}`);
-      if (!isAdmin() || solicitada !== consulta) return;
+      const parametros = new URLSearchParams(consulta);
+      parametros.set("page", pagina);
+      const datos = await solicitarApi(`/reports/tracking?${parametros}`);
+      if (!esAdministrador() || solicitada !== consulta) return;
       tabla.replaceChildren();
       for (const [operacion, filas] of [["Reserva", datos.reservas], ["Préstamo", datos.prestamos]]) {
         for (const registro of filas) {
           const fila = document.createElement("tr");
-          for (const valor of [operacion, registro.persona, registro.objeto, dateLabel(registro.desde), nombres[registro.estado] || registro.estado]) {
-            makeCell(fila, valor);
+          for (const valor of [operacion, registro.persona, registro.objeto, mostrarFechaLima(registro.desde), nombres[registro.estado] || registro.estado]) {
+            agregarCelda(fila, valor);
           }
           tabla.append(fila);
         }
@@ -110,7 +110,7 @@ export function crearReportes({ request, isAdmin }) {
       anterior.disabled = pagina === 1;
       siguiente.disabled = pagina * 20 >= Math.max(datos.total_reservas, datos.total_prestamos);
     } catch (error) {
-      if (!isAdmin() || solicitada !== consulta) return;
+      if (!esAdministrador() || solicitada !== consulta) return;
       tabla.replaceChildren();
       seguimientoEstado.textContent = error.message;
       anterior.disabled = pagina === 1;

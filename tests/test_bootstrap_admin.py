@@ -13,9 +13,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import bootstrap_admin
-from app.core.security import verify_password
-from app.infrastructure import database
-from app.infrastructure.models import Account, Administrador, Person, Role, Solicitante
+from app.core.seguridad import verificar_contrasena
+from app.infrastructure import base_datos
+from app.infrastructure.modelos import Administrador, Cuenta, Persona, Rol, Solicitante
 
 ENTRADAS = ["87654321", "Ana", "Pérez", "ana@unsa.edu.pe", "admin"]
 CLAVE = "clave-administrativa-de-prueba"
@@ -27,7 +27,7 @@ def interaccion(
 ) -> Callable[[list[str], list[str]], tuple[Mock, Mock]]:
     motor = session_factory.kw["bind"]
     monkeypatch.setattr(bootstrap_admin, "inicializar_base_datos", lambda: motor)
-    monkeypatch.setattr(database, "crear_sesion", session_factory)
+    monkeypatch.setattr(base_datos, "crear_sesion", session_factory)
 
     def configurar(entradas: list[str], claves: list[str]) -> tuple[Mock, Mock]:
         leer = Mock(side_effect=entradas)
@@ -41,20 +41,20 @@ def interaccion(
 
 def comprobar_cuenta(session_factory: sessionmaker[Session]) -> None:
     with session_factory() as sesion:
-        cuenta = sesion.scalar(select(Account))
-        assert cuenta is not None and cuenta.username == "admin"
-        assert verify_password(CLAVE, cuenta.password_hash)
-        assert cuenta.person.first_names == "Ana"
-        assert cuenta.person.last_names == "Pérez"
-        assert cuenta.person.is_admin
-        assert cuenta.person.role == Role.ADMINISTRATIVE
-        assert cuenta.person.applicant is not None
+        cuenta = sesion.scalar(select(Cuenta))
+        assert cuenta is not None and cuenta.usuario == "admin"
+        assert verificar_contrasena(CLAVE, cuenta.hash_contrasena)
+        assert cuenta.persona.nombres == "Ana"
+        assert cuenta.persona.apellidos == "Pérez"
+        assert cuenta.persona.es_admin
+        assert cuenta.persona.rol == Rol.ADMINISTRATIVO
+        assert cuenta.persona.solicitante is not None
         assert sesion.scalar(select(func.count()).select_from(Administrador)) == 1
 
 
 def comprobar_sin_cuentas(session_factory: sessionmaker[Session]) -> None:
     with session_factory() as sesion:
-        for modelo in (Person, Account, Administrador, Solicitante):
+        for modelo in (Persona, Cuenta, Administrador, Solicitante):
             assert sesion.scalar(select(func.count()).select_from(modelo)) == 0
 
 
@@ -169,7 +169,7 @@ def test_validacion_final_no_muestra_contrasena_ni_traza(
 ) -> None:  # type: ignore[no-untyped-def]
     interaccion(ENTRADAS, [CLAVE, CLAVE])
     error = ValidationError.from_exception_data(
-        "PersonCreate",
+        "AltaPersona",
         [
             {
                 "type": "string_too_short",
@@ -179,7 +179,7 @@ def test_validacion_final_no_muestra_contrasena_ni_traza(
             }
         ],
     )
-    monkeypatch.setattr(bootstrap_admin, "PersonCreate", Mock(side_effect=error))
+    monkeypatch.setattr(bootstrap_admin, "AltaPersona", Mock(side_effect=error))
     with pytest.raises(SystemExit, match="No se creó ninguna cuenta") as resultado:
         bootstrap_admin.main()
     assert CLAVE not in str(resultado.value)
@@ -209,7 +209,7 @@ def test_error_de_configuracion_no_se_confunde_con_datos_del_usuario(
 ) -> None:  # type: ignore[no-untyped-def]
     leer, secreto = interaccion([], [])
     error = ValidationError.from_exception_data(
-        "Settings", [{"type": tipo, "loc": (campo,), "input": CLAVE}]
+        "Configuracion", [{"type": tipo, "loc": (campo,), "input": CLAVE}]
     )
     monkeypatch.setattr(bootstrap_admin, "inicializar_base_datos", Mock(side_effect=error))
     with pytest.raises(SystemExit) as resultado:
@@ -237,9 +237,9 @@ def test_fuera_de_la_raiz_indica_database_url_faltante(tmp_path: Path) -> None:
     entorno = {clave: valor for clave, valor in os.environ.items() if clave not in configuracion}
     entorno["PYTHONPATH"] = str(raiz)
     codigo = """
-import app.infrastructure.database as database
+from app.infrastructure import base_datos
 # No contactar PostgreSQL: interesa la carga del archivo .env, no la conectividad.
-database.esperar_base_datos = lambda: None
+base_datos.esperar_base_datos = lambda: None
 from app.bootstrap_admin import main
 main()
 """
@@ -281,23 +281,25 @@ def test_usuario_duplicado_revierte_el_alta_sin_traza(
     from datetime import date
 
     with session_factory.begin() as sesion:
-        persona = Person(
-            first_names="Existente",
-            last_names="Sin administrador",
-            document_type="DNI",
-            document_number="11111111",
-            institutional_email="existente@example.test",
-            role=Role.ADMINISTRATIVE,
-            school_affiliation="EPCC",
-            start_date=date.today(),
+        persona = Persona(
+            nombres="Existente",
+            apellidos="Sin administrador",
+            tipo_documento="DNI",
+            numero_documento="11111111",
+            correo_institucional="existente@example.test",
+            rol=Rol.ADMINISTRATIVO,
+            afiliacion="EPCC",
+            fecha_inicio=date.today(),
         )
         sesion.add(persona)
         sesion.flush()
-        sesion.add(Account(person_id=persona.id, username="admin", password_hash="no-es-una-clave"))
+        sesion.add(
+            Cuenta(persona_id=persona.id, usuario="admin", hash_contrasena="no-es-una-clave")
+        )
     interaccion(ENTRADAS, [CLAVE, CLAVE])
     with pytest.raises(SystemExit, match="ya está registrado"):
         bootstrap_admin.main()
     with session_factory() as sesion:
-        assert sesion.scalar(select(func.count()).select_from(Person)) == 1
-        assert sesion.scalar(select(func.count()).select_from(Account)) == 1
+        assert sesion.scalar(select(func.count()).select_from(Persona)) == 1
+        assert sesion.scalar(select(func.count()).select_from(Cuenta)) == 1
         assert sesion.scalar(select(func.count()).select_from(Administrador)) == 0

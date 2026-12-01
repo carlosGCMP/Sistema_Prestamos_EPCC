@@ -7,62 +7,70 @@ from sqlalchemy.orm import Session
 
 from app.application import prestamos
 from app.application.comun import ahora
-from app.application.schemas import LoanOut, LoanOverview
-from app.infrastructure.models import Loan, LoanState, Person
+from app.application.esquemas import BandejaPrestamos, PrestamoSalida
+from app.infrastructure.modelos import EstadoPrestamo, Persona, Prestamo
+from app.infrastructure.modelos_prestamos import ESTADOS_PRESTAMO_ABIERTO
 
 FiltroPrestamo = Literal["ABIERTOS", "VENCIDO", "DEVUELTO"]
 
 
-def _prestamos_visibles(actor: Person) -> Select[Loan]:
-    consulta = select(Loan)
-    if actor.is_admin:
+def _prestamos_visibles(actor: Persona) -> Select[Prestamo]:
+    consulta = select(Prestamo)
+    if actor.es_admin:
         return consulta
-    return consulta.where(Loan.applicant_id == (actor.applicant.id if actor.applicant else None))
+    return consulta.where(
+        Prestamo.solicitante_id == (actor.solicitante.id if actor.solicitante else None)
+    )
 
 
 def listar_prestamos(
-    actor: Person,
+    actor: Persona,
     sesion: Session,
-    limit: int = 100,
-    loan_id: int | None = None,
-) -> list[LoanOut]:
+    limite: int = 100,
+    prestamo_id: int | None = None,
+) -> list[PrestamoSalida]:
     consulta = _prestamos_visibles(actor)
-    if loan_id is not None:
-        consulta = consulta.where(Loan.id == loan_id)
+    if prestamo_id is not None:
+        consulta = consulta.where(Prestamo.id == prestamo_id)
+    instante = ahora()
     return [
-        prestamos.salida_prestamo(sesion, fila)
-        for fila in sesion.scalars(consulta.order_by(Loan.created_at.desc()).limit(limit))
+        prestamos.salida_prestamo(sesion, fila, instante=instante)
+        for fila in sesion.scalars(
+            consulta.order_by(Prestamo.fecha_registro.desc(), Prestamo.id.desc()).limit(limite)
+        )
     ]
 
 
 def vista_prestamos(
-    actor: Person,
+    actor: Persona,
     sesion: Session,
-    filter_by: FiltroPrestamo | None = None,
-    page: int = 1,
-    limit: int = 25,
-) -> LoanOverview:
+    filtro: FiltroPrestamo | None = None,
+    pagina: int = 1,
+    limite: int = 25,
+) -> BandejaPrestamos:
     consulta = _prestamos_visibles(actor)
     instante = ahora()
-    abiertos = consulta.where(Loan.state.in_((LoanState.ACTIVE, LoanState.OVERDUE)))
-    vencidos = abiertos.where(Loan.due_at < instante)
+    abiertos = consulta.where(Prestamo.estado.in_(ESTADOS_PRESTAMO_ABIERTO))
+    vencidos = abiertos.where(Prestamo.vencimiento < instante)
     cantidad_abierta = sesion.scalar(select(func.count()).select_from(abiertos.subquery())) or 0
     cantidad_vencida = sesion.scalar(select(func.count()).select_from(vencidos.subquery())) or 0
-    if filter_by == "ABIERTOS":
+    if filtro == "ABIERTOS":
         filtrada, total = abiertos, cantidad_abierta
-    elif filter_by == "VENCIDO":
+    elif filtro == "VENCIDO":
         filtrada, total = vencidos, cantidad_vencida
     else:
-        filtrada = consulta.where(Loan.state == LoanState.RETURNED) if filter_by else consulta
+        filtrada = (
+            consulta.where(Prestamo.estado == EstadoPrestamo.DEVUELTO) if filtro else consulta
+        )
         total = sesion.scalar(select(func.count()).select_from(filtrada.subquery())) or 0
-    if filter_by in ("ABIERTOS", "VENCIDO"):
-        filtrada = filtrada.order_by(Loan.due_at, Loan.id)
+    if filtro in ("ABIERTOS", "VENCIDO"):
+        filtrada = filtrada.order_by(Prestamo.vencimiento, Prestamo.id)
     else:
-        filtrada = filtrada.order_by(Loan.created_at.desc(), Loan.id.desc())
-    filas = sesion.scalars(filtrada.offset((page - 1) * limit).limit(limit))
-    return LoanOverview(
-        loans=[prestamos.salida_prestamo(sesion, fila, instante=instante) for fila in filas],
+        filtrada = filtrada.order_by(Prestamo.fecha_registro.desc(), Prestamo.id.desc())
+    filas = sesion.scalars(filtrada.offset((pagina - 1) * limite).limit(limite))
+    return BandejaPrestamos(
+        prestamos=[prestamos.salida_prestamo(sesion, fila, instante=instante) for fila in filas],
         total=total,
-        open_count=cantidad_abierta,
-        overdue_count=cantidad_vencida,
+        total_abiertos=cantidad_abierta,
+        total_vencidos=cantidad_vencida,
     )

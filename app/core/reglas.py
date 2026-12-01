@@ -1,10 +1,14 @@
 """Límites acordados: días corridos, incluidos sábados, domingos y feriados."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 DIAS_POR_ROL = {"ESTUDIANTE": 3, "DOCENTE": 7}
 MAXIMO_BIENES = 2
 MINUTOS_MINIMOS_RESERVA = 15
+
+
+def ahora() -> datetime:
+    return datetime.now(UTC)
 
 
 def clasificar_reserva(estado: str, inicio: datetime, fin: datetime, instante: datetime) -> str:

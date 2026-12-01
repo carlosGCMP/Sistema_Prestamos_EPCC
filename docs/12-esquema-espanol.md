@@ -5,7 +5,7 @@ con identificadores `BIGINT`. Se incluyen las **43 tablas de los SQL originales*
 y las dos entidades que faltaban para resolver sus referencias: `bien` y `prestamo`.
 
 Los archivos `base de datos/**/*.sql` y `app/conexion_python_base_datos.py` no se
-modifican. La definición ejecutable está en `app/infrastructure/models.py` y
+modifican. La fachada ejecutable está en `app/infrastructure/modelos.py` y
 `app/infrastructure/modelos_sql.py`. El arranque crea las tablas y los catálogos
 desde esos modelos; no ejecuta Alembic ni interpreta SQL defectuoso.
 
@@ -58,7 +58,7 @@ propias, conectadas mediante claves foráneas.
 | Varias sentencias tenían errores de sintaxis. | Declarar estructuras válidas en SQLAlchemy, sin editar los SQL. |
 | El préstamo actual necesitaba datos operativos adicionales. | Conservar fechas con zona horaria, condiciones, accesorios y política aplicada, con columnas en español. |
 | La auditoría necesitaba asociarse a cuentas, no a personas. | Registrar `id_cuenta`, tipo de evento e historial en la misma transacción. Permitir actor nulo para procesos automáticos. |
-| El historial técnico usaba tablas en inglés y UUID. | Recrear expresamente la base de desarrollo, previa autorización y respaldo; no convertir automáticamente datos antiguos. |
+| El historial técnico usaba tablas en inglés y UUID. | El arranque detecta ese esquema y se detiene. No convierte sus datos ni mezcla instalaciones. |
 
 Se conserva la unicidad de `unidad_fisica.id_ficha`: cada ficha identifica una sola
 unidad. Para registrar otro ejemplar, se crea otra ficha. Las versiones de política
@@ -67,8 +67,9 @@ no implican que todos esos módulos estén expuestos por HTTP.
 
 ## Contrato de la aplicación
 
-- Los nombres físicos en PostgreSQL son españoles. Se conservan nombres de
-  atributos Python y rutas HTTP históricos para no renombrar toda la aplicación.
+- Los atributos de Python y los nombres físicos en PostgreSQL están en español.
+  Cuando el nombre de una columna difiere del atributo se declara explícitamente
+  en `mapped_column`. Los alias de los esquemas mantienen las claves de la API.
 - Los identificadores son enteros en Python y cadenas decimales en JSON, porque
   JavaScript no representa con exactitud todo el rango de `BIGINT`.
 - Los formularios envían nombres y apellidos por separado. El nombre completo es

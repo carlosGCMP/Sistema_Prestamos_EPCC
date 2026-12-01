@@ -1,10 +1,10 @@
-import { agregarFila, dateLabel, fechaLocal, fillSelect, showToast } from "./ui.js?v=7";
+import { agregarFila, mostrarFechaLima, fechaLocal, llenarSelector, mostrarAviso } from "./interfaz.js?v=8";
 
-export function crearAcademico({ request, submitJsonForm, isAdmin }) {
+export function crearAcademico({ solicitarApi, enviarFormularioJson, esAdministrador }) {
   const formularioPeriodo = document.querySelector("#academic-period-form");
   formularioPeriodo.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    submitJsonForm(formularioPeriodo, "/academic/terms", (datos) => {
+    enviarFormularioJson(formularioPeriodo, "/academic/terms", (datos) => {
       if (datos.get("fecha_fin") <= datos.get("fecha_inicio")) throw new Error("El fin del período debe ser posterior al inicio.");
       const nombre = datos.get("nombre_semestre").trim();
       if (nombre.length < 2) throw new Error("Indica un nombre de período de al menos dos caracteres.");
@@ -61,8 +61,8 @@ export function crearAcademico({ request, submitJsonForm, isAdmin }) {
     if (!persona) return;
     const parametros = new URLSearchParams({ person_id: persona });
     const [registros, matriculas] = await Promise.all([
-      request(`/academic/records?${parametros}`),
-      request(`/academic/enrollments?${parametros}`),
+      solicitarApi(`/academic/records?${parametros}`),
+      solicitarApi(`/academic/enrollments?${parametros}`),
     ]);
     if (consulta !== consultaAcademica) return;
 
@@ -76,18 +76,18 @@ export function crearAcademico({ request, submitJsonForm, isAdmin }) {
       : "Sin situación académica registrada.";
     const tabla = document.querySelector("#academic-matriculas-table");
     tabla.replaceChildren();
-    for (const matricula of matriculas) agregarFila(tabla, [matricula.nombre_semestre, dateLabel(matricula.fecha_matricula)]);
+    for (const matricula of matriculas) agregarFila(tabla, [matricula.nombre_semestre, mostrarFechaLima(matricula.fecha_matricula)]);
     document.querySelector("#academic-matriculas-empty").hidden = matriculas.length > 0;
     historial.hidden = false;
     mostrarSituacion();
   }
 
   async function cargarAcademico() {
-    if (!isAdmin()) return;
-    const [estudiantes, periodos] = await Promise.all([request("/academic/students"), request("/academic/terms")]);
+    if (!esAdministrador()) return;
+    const [estudiantes, periodos] = await Promise.all([solicitarApi("/academic/students"), solicitarApi("/academic/terms")]);
     periodosAcademicos = periodos;
-    fillSelect(estudiante, estudiantes, (persona) => `${persona.name} · ${persona.cui || persona.id}`, "Selecciona estudiante");
-    fillSelect(periodo, periodos.map((fila) => ({ ...fila, id: fila.id_semestre })),
+    llenarSelector(estudiante, estudiantes, (persona) => `${persona.name} · ${persona.cui || persona.id}`, "Selecciona estudiante");
+    llenarSelector(periodo, periodos.map((fila) => ({ ...fila, id: fila.id_semestre })),
       (fila) => fila.nombre_semestre, "Selecciona período");
     const hoy = fechaLocal(new Date()).slice(0, 10);
     const vigente = periodos.find((fila) => fila.fecha_inicio <= hoy && hoy <= fila.fecha_fin);
@@ -127,7 +127,7 @@ export function crearAcademico({ request, submitJsonForm, isAdmin }) {
     actualizarAccionesAcademicas();
     mensaje.textContent = "Guardando…";
     try {
-      await request(esSituacion ? "/academic/records" : "/academic/enrollments", {
+      await solicitarApi(esSituacion ? "/academic/records" : "/academic/enrollments", {
         method: "POST", body: JSON.stringify(datos),
       });
       mensaje.textContent = esSituacion ? "Situación registrada." : "Matrícula registrada.";

@@ -1,88 +1,117 @@
 """Solicitud, decisión y cancelación de reservas."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import joinedload
 
 from app.application.comun import ahora
-from app.application.politicas import politica_anticipacion
-from app.application.reservas import cancel_reservation, create_reservation, decide_reservation
-from app.application.schemas import (
-    Id,
-    ReservationCreate,
-    ReservationDecision,
-    ReservationOut,
-    ReservationTiming,
+from app.application.esquemas import (
+    AnticipacionReserva,
+    DecisionReserva,
+    Identificador,
+    ReservaSalida,
+    SolicitudReserva,
 )
+from app.application.politicas import politica_anticipacion
+from app.application.reservas import cancelar_reserva, decidir_reserva, solicitar_reserva
 from app.core.reglas import MINUTOS_MINIMOS_RESERVA
-from app.core.security import AdminActor, MemberActor, SessionDep
-from app.infrastructure.models import ItemCard, PhysicalUnit, Reservation, Solicitante
+from app.core.seguridad import ActorAdministrador, ActorAutenticado, SesionPeticion
+from app.infrastructure.modelos import FichaBien, Reserva, Solicitante, UnidadFisica
 
 router = APIRouter()
 
 
-@router.post("/reservations", response_model=ReservationOut, status_code=201, tags=["reservas"])
-def request_reservation(
-    data: ReservationCreate, actor: MemberActor, session: SessionDep
-) -> Reservation:
-    return create_reservation(
-        session, actor, data.unit_id, data.starts_at, data.ends_at, data.intended_use
+@router.post(
+    "/reservations",
+    response_model=ReservaSalida,
+    status_code=201,
+    tags=["reservas"],
+    operation_id="request_reservation_reservations_post",
+)
+def registrar_solicitud(
+    datos: SolicitudReserva, actor: ActorAutenticado, sesion: SesionPeticion
+) -> Reserva:
+    return solicitar_reserva(
+        sesion, actor, datos.unidad_id, datos.inicio, datos.fin, datos.uso_previsto
     )
 
 
-@router.get("/reservations/timing", tags=["reservas"])
-def reservation_timing(_actor: MemberActor) -> ReservationTiming:
+@router.get(
+    "/reservations/timing",
+    tags=["reservas"],
+    operation_id="reservation_timing_reservations_timing_get",
+)
+def consultar_anticipacion(_actor: ActorAutenticado) -> AnticipacionReserva:
     minutos, minimo = politica_anticipacion(ahora())
-    return ReservationTiming(
-        min_advance_minutes=minutos,
-        min_duration_minutes=MINUTOS_MINIMOS_RESERVA,
-        earliest_start=minimo,
+    return AnticipacionReserva(
+        minutos_anticipacion=minutos,
+        duracion_minima_minutos=MINUTOS_MINIMOS_RESERVA,
+        inicio_mas_temprano=minimo,
     )
 
 
-@router.get("/reservations", response_model=list[ReservationOut], tags=["reservas"])
-def list_reservations(
-    actor: MemberActor,
-    session: SessionDep,
+@router.get(
+    "/reservations",
+    response_model=list[ReservaSalida],
+    tags=["reservas"],
+    operation_id="list_reservations_reservations_get",
+)
+def listar_reservas(
+    actor: ActorAutenticado,
+    sesion: SesionPeticion,
     limit: int = Query(default=100, ge=1, le=500),
-) -> list[Reservation]:
+    phase: Literal["PENDIENTE", "POR_INICIAR", "EN_CURSO", "SIN_REVISION", "SIN_ENTREGA"]
+    | None = None,
+    prioritize: bool = False,
+) -> list[Reserva]:
     # El listado se puede mostrar sin consultar otro catálogo paginado.
-    statement = select(Reservation).options(
-        joinedload(Reservation.applicant).joinedload(Solicitante.person),
-        joinedload(Reservation.unit).joinedload(PhysicalUnit.item_card).joinedload(ItemCard.bien),
+    consulta = select(Reserva).options(
+        joinedload(Reserva.solicitante).joinedload(Solicitante.persona),
+        joinedload(Reserva.unidad).joinedload(UnidadFisica.ficha).joinedload(FichaBien.bien),
     )
-    if not actor.is_admin:
-        if actor.applicant is None:
+    if not actor.es_admin:
+        if actor.solicitante is None:
             return []
-        statement = statement.where(Reservation.applicant_id == actor.applicant.id)
+        consulta = consulta.where(Reserva.solicitante_id == actor.solicitante.id)
+    fase = Reserva.expresion_fase_en(ahora())
+    if phase is not None:
+        consulta = consulta.where(fase == phase)
+    if prioritize:
+        # La bandeja prioriza confirmaciones próximas y entregas en curso antes del historial.
+        orden = case((fase == "PENDIENTE", 0), (fase == "EN_CURSO", 1), else_=2)
+        consulta = consulta.order_by(orden, case((fase == "PENDIENTE", Reserva.inicio)))
     return list(
-        session.scalars(statement.order_by(Reservation.starts_at.desc()).limit(limit)).all()
+        sesion.scalars(consulta.order_by(Reserva.inicio.desc(), Reserva.id.desc()).limit(limit))
     )
 
 
 @router.post(
     "/reservations/{reservation_id}/decision",
-    response_model=ReservationOut,
+    response_model=ReservaSalida,
     tags=["reservas"],
+    operation_id="decide_reservation_route_reservations__reservation_id__decision_post",
 )
-def decide_reservation_route(
-    reservation_id: Id,
-    data: ReservationDecision,
-    actor: AdminActor,
-    session: SessionDep,
-) -> Reservation:
-    return decide_reservation(session, reservation_id, actor, data.confirm, data.reason)
+def registrar_decision(
+    reservation_id: Identificador,
+    datos: DecisionReserva,
+    actor: ActorAdministrador,
+    sesion: SesionPeticion,
+) -> Reserva:
+    return decidir_reserva(sesion, reservation_id, actor, datos.confirmar, datos.motivo)
 
 
 @router.post(
     "/reservations/{reservation_id}/cancel",
-    response_model=ReservationOut,
+    response_model=ReservaSalida,
     tags=["reservas"],
+    operation_id="cancel_reservation_route_reservations__reservation_id__cancel_post",
 )
-def cancel_reservation_route(
-    reservation_id: Id,
-    actor: MemberActor,
-    session: SessionDep,
+def registrar_cancelacion(
+    reservation_id: Identificador,
+    actor: ActorAutenticado,
+    sesion: SesionPeticion,
     reason: str | None = Query(default=None, max_length=1000),
-) -> Reservation:
-    return cancel_reservation(session, reservation_id, actor, reason)
+) -> Reserva:
+    return cancelar_reserva(sesion, reservation_id, actor, reason)

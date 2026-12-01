@@ -3,32 +3,39 @@
 from fastapi import APIRouter
 
 from app.application import sanciones
+from app.application.esquemas import Identificador
 from app.application.sanciones import AltaSancion, DecisionSancion, Motivo
-from app.application.schemas import Id
-from app.core.security import AdminActor, MemberActor, SessionDep
+from app.core.seguridad import ActorAdministrador, ActorAutenticado, SesionPeticion
 
 router = APIRouter(prefix="/sanctions", tags=["sanciones"])
 
 
 @router.get("")
 def listar(
-    actor: MemberActor, sesion: SessionDep, loan_id: Id | None = None
+    actor: ActorAutenticado, sesion: SesionPeticion, loan_id: Identificador | None = None
 ) -> list[dict[str, object]]:
     return sanciones.listar(sesion, actor, loan_id)
 
 
 @router.post("", status_code=201)
-def registrar(datos: AltaSancion, actor: AdminActor, sesion: SessionDep) -> dict[str, str]:
+def registrar(
+    datos: AltaSancion, actor: ActorAdministrador, sesion: SesionPeticion
+) -> dict[str, str]:
     return {"id": str(sanciones.registrar(sesion, datos, actor))}
 
 
 @router.post("/{identificador}/appeal", status_code=204)
-def apelar(identificador: Id, datos: Motivo, actor: MemberActor, sesion: SessionDep) -> None:
+def apelar(
+    identificador: Identificador, datos: Motivo, actor: ActorAutenticado, sesion: SesionPeticion
+) -> None:
     sanciones.apelar(sesion, identificador, datos, actor)
 
 
 @router.post("/{identificador}/decision", status_code=204)
 def resolver(
-    identificador: Id, datos: DecisionSancion, actor: AdminActor, sesion: SessionDep
+    identificador: Identificador,
+    datos: DecisionSancion,
+    actor: ActorAdministrador,
+    sesion: SesionPeticion,
 ) -> None:
     sanciones.resolver(sesion, identificador, datos, actor)

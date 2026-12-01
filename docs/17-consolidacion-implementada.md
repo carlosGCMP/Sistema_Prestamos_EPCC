@@ -1,17 +1,17 @@
 # Consolidación funcional del Sistema de Préstamos EPCC
 
-Rama de trabajo `feat/consolidacion-sistema`, basada en `feat/union_01` e incorpora los cambios locales de separación de módulos y horario. Esta implementación sirve para evaluar las mejoras con el equipo. Las reglas de la demo se proponen para el proyecto y requieren validación institucional antes de un piloto.
+Resumen de la implementación. Las reglas de la demo corresponden al proyecto y requieren validación institucional antes de un piloto.
 
 ## Cambios por módulo
 
 | Módulo | Flujo disponible | Referencia de código |
 | --- | --- | --- |
-| Usuarios | Buscar por nombre, código o CUI, filtrar por rol y estado, editar datos, cambiar rol con motivo y consultar operaciones. Un cambio de rol invalida sesiones. La baja conserva préstamos abiertos, cancela reservas futuras y protege al último administrador. | [Rutas](../app/api/routes.py) · [Usuarios](../app/application/usuarios.py) |
-| Catálogo e Inventario | Registrar con nombre, código, categoría y ubicación. La ficha y la unidad se guardan juntas. Los datos técnicos son opcionales. Buscar por nombre o código y abrir el seguimiento por objeto. | [Catálogo](../app/application/catalogo.py) · [Interfaz administrativa](../frontend/consolidacion.js) |
+| Usuarios | Buscar por nombre, código o CUI, filtrar por rol y estado, editar datos, cambiar rol con motivo y consultar operaciones. Un cambio de rol invalida sesiones. La baja conserva préstamos abiertos, cancela reservas sin entregar cuyo intervalo no ha terminado y protege al último administrador. | [Rutas](../app/api/usuarios.py) · [Usuarios](../app/application/usuarios.py) |
+| Catálogo e Inventario | Registrar con nombre, código, categoría y ubicación. La ficha y la unidad se guardan juntas. Los datos técnicos son opcionales. Buscar por nombre o código y abrir el seguimiento por objeto. | [Catálogo](../app/application/catalogo.py) · [Interfaz administrativa](../frontend/inventario.js) |
 | Reservas | Elegir fechas, buscar unidades reservables, consultar las reglas y enviar la solicitud. La confirmación revalida horario, disponibilidad, cupo y cruces. Una reserva confirmada en curso permite abrir la entrega preseleccionada. | [Reservas](../app/application/reservas.py) · [Disponibilidad y políticas](../app/application/politicas.py) |
-| Préstamos | Consultar entregas, préstamos abiertos y atrasados. Registrar una entrega por reserva y una devolución por préstamo. La devolución muestra los datos de entrega y actualiza la unidad según el resultado de la inspección. | [Préstamos](../app/application/prestamos.py) · [Rutas](../app/api/modulos.py) |
-| Políticas | Publicar por tipo y rol con cupo, duración y permiso. Se puede personalizar el nombre o programar la vigencia. La consulta por persona usa su rol vigente. Cada confirmación conserva la versión aplicada. | [Políticas](../app/application/politicas.py) · [Interfaz](../frontend/modulos.js) |
-| Vinculación académica | Seleccionar estudiante y período para registrar matrícula o actualizar la situación. El historial muestra las matrículas del estudiante. Guardar la situación conserva el promedio y los créditos existentes. | [Académico](../app/application/academico.py) · [Interfaz](../frontend/modulos.js) |
+| Préstamos | Consultar entregas, préstamos abiertos y atrasados. Registrar una entrega por reserva y una devolución por préstamo. La devolución muestra los datos de entrega y actualiza la unidad según el resultado de la inspección. | [Préstamos](../app/application/prestamos.py) · [Rutas](../app/api/prestamos.py) |
+| Políticas | Publicar por tipo y rol con cupo, duración y permiso. Se puede personalizar el nombre o programar la vigencia. La consulta por persona usa su rol vigente. Cada confirmación conserva la versión aplicada. | [Políticas](../app/application/politicas.py) · [Interfaz](../frontend/politicas.js) |
+| Vinculación académica | Seleccionar estudiante y período para registrar matrícula o actualizar la situación. El historial muestra las matrículas del estudiante. Guardar la situación conserva el promedio y los créditos existentes. | [Académico](../app/application/academico.py) · [Interfaz](../frontend/academico.js) |
 | Reportes | Consultar totales y estados operativos. Inspeccionar reservas y préstamos por persona, por objeto o por ambos, con fechas y paginación. Desde Usuarios e Inventario se abre el seguimiento con el contexto elegido. | [Rutas](../app/api/reportes.py) · [Consultas](../app/application/reportes.py) · [Interfaz](../frontend/reportes.js) |
 | Sanciones | Registrar una advertencia o un bloqueo a partir de un préstamo, consultar el historial, apelar y resolver. Cada acción conserva su motivo y responsable. | [Rutas](../app/api/sanciones.py) · [Sanciones](../app/application/sanciones.py) · [Interfaz](../frontend/sanciones.js) |
 
@@ -23,7 +23,7 @@ Rama de trabajo `feat/consolidacion-sistema`, basada en `feat/union_01` e incorp
 - Dos personas pueden solicitar la misma unidad mientras ambas solicitudes estén pendientes. La primera confirmación válida compromete el intervalo. Una confirmación que se cruce devuelve un conflicto y conserva su estado pendiente para que administración decida qué hacer.
 - La situación académica sirve como referencia administrativa. Las reservas aplican las reglas de cuenta activa, rol, horario, cupo, disponibilidad y sanciones vigentes.
 - La expiración se muestra como un estado operativo derivado de la hora de consulta. Una solicitud sin confirmar al inicio queda fuera de plazo. Una confirmada que termina sin entrega se distingue de una atendida. Reportes comparte estos criterios.
-- Un bloqueo activo impide nuevas solicitudes. La advertencia conserva evidencia sin bloquear. Solo el titular puede apelar y dispone de una apelación por sanción. Mientras se revisa, el bloqueo se suspende. Un administrador puede ratificarlo, anularlo o registrar su cumplimiento según el estado. Una reserva aprobada y una devolución siguen su flujo mientras el titular tiene un bloqueo. Cada decisión exige un motivo.
+- Un bloqueo activo impide nuevas solicitudes y confirmar pendientes mientras dure. La advertencia conserva evidencia sin bloquear. Solo el titular puede apelar y dispone de una apelación por sanción. Mientras se revisa, el bloqueo se suspende. Un administrador puede ratificarlo, anularlo o registrar su cumplimiento según el estado. Una reserva aprobada y una devolución siguen su flujo mientras el titular tiene un bloqueo. Cada decisión exige un motivo.
 
 ## Conexión y consistencia
 
@@ -53,12 +53,12 @@ La API verifica los permisos aunque se invoque fuera de la interfaz. Una sesión
 
 Para repetir el recorrido, sigue la [guía de la demo aislada](datos-demo.md). Si la oficina está cerrada, la reserva de entrega de la demo se programa para el siguiente turno hábil. Las pruebas automáticas fijan el reloj cuando validan operaciones dependientes de la hora.
 
-Resultado del 21 de noviembre de 2026. La ejecución predeterminada pasó 145 pruebas y dejó las dos de concurrencia para PostgreSQL. La suite con PostgreSQL habilitado pasó 147 pruebas. Ruff, el formato y mypy pasaron. Starlette emitió un aviso de deprecación sobre el cliente HTTP de pruebas.
+La matriz describe recorridos reproducibles. Los resultados de versiones anteriores están en la [verificación de frontend](21-verificacion-frontend.md). Para ejecutar la verificación del árbol actual:
 
 ```bash
 python -m pip install -e '.[dev]'
-ruff check .
-ruff format --check .
+ruff check app tests
+ruff format --check app tests
 mypy app
 python -m pytest
 ```

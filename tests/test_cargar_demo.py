@@ -23,14 +23,29 @@ from sqlalchemy.pool import StaticPool
 
 import app.main as main
 from app import cargar_demo
-from app.application.basic_use_cases import create_person
 from app.application.comun import dentro_del_horario
 from app.application.datos_demo import CLAVE_ADMIN_DEMO, CLAVE_DEMO, USUARIOS_DEMO
-from app.application.schemas import PersonCreate
-from app.core.security import verify_password
-from app.core.settings import Settings
-from app.infrastructure import database
-from app.infrastructure.database import inicializar_base_datos
+from app.application.esquemas import AltaPersona
+from app.application.usuarios import crear_persona
+from app.core.configuracion import Configuracion
+from app.core.seguridad import verificar_contrasena
+from app.infrastructure import base_datos
+from app.infrastructure.base_datos import inicializar_base_datos
+from app.infrastructure.modelos import (
+    Cuenta,
+    EstadoPrestamo,
+    EstadoReserva,
+    EstadoUnidad,
+    EventoAuditoria,
+    InformacionAcademica,
+    Persona,
+    PoliticaPrestamo,
+    Prestamo,
+    Reserva,
+    Rol,
+    TipoBien,
+    UnidadFisica,
+)
 from app.infrastructure.modelos_sql import (
     DevolucionDelPrestamo,
     EntregaDelPrestamo,
@@ -39,21 +54,6 @@ from app.infrastructure.modelos_sql import (
     RegistroBienesFisicosPrestamo,
     RegistroDeReserva,
     SemestreAcademico,
-)
-from app.infrastructure.models import (
-    AcademicRecord,
-    Account,
-    AuditEvent,
-    ItemType,
-    Loan,
-    LoanPolicy,
-    LoanState,
-    Person,
-    PhysicalUnit,
-    Reservation,
-    ReservationState,
-    Role,
-    UnitState,
 )
 from app.infrastructure.seguridad_demo import ACCION_DEMO, CargaDemoRechazada
 
@@ -108,16 +108,16 @@ def test_carga_fuera_del_horario_reserva_el_siguiente_turno(
 
     assert cargar_demo.cargar_demo(motor_demo) is True
     with Session(motor_demo) as sesion:
-        reservas_demo = sesion.scalars(select(Reservation)).all()
-        assert all(dentro_del_horario(r.starts_at) for r in reservas_demo)
-        assert all(dentro_del_horario(r.ends_at) for r in reservas_demo)
+        reservas_demo = sesion.scalars(select(Reserva)).all()
+        assert all(dentro_del_horario(r.inicio) for r in reservas_demo)
+        assert all(dentro_del_horario(r.fin) for r in reservas_demo)
         programada = sesion.scalar(
-            select(Reservation)
-            .join(PhysicalUnit, PhysicalUnit.id == Reservation.unit_id)
-            .where(PhysicalUnit.inventory_code == "DEMO-LAP-002")
+            select(Reserva)
+            .join(UnidadFisica, UnidadFisica.id == Reserva.unidad_id)
+            .where(UnidadFisica.codigo_inventario == "DEMO-LAP-002")
         )
         assert programada is not None
-        assert programada.starts_at == datetime(2026, 11, 23, 14, tzinfo=UTC)
+        assert programada.inicio == datetime(2026, 11, 23, 14, tzinfo=UTC)
 
 
 def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engine) -> None:
@@ -126,50 +126,52 @@ def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engin
     assert len(inspect(motor_demo).get_table_names()) == 45
     with Session(motor_demo) as sesion:
         cantidades = {
-            Person: 4,
-            Account: 4,
-            ItemType: 2,
-            PhysicalUnit: 6,
-            LoanPolicy: 4,
-            Reservation: 5,
-            Loan: 2,
+            Persona: 4,
+            Cuenta: 4,
+            TipoBien: 2,
+            UnidadFisica: 6,
+            PoliticaPrestamo: 4,
+            Reserva: 5,
+            Prestamo: 2,
             RegistroDeReserva: 4,
             PrestamoAprobadoDeReserva: 2,
             EntregaDelPrestamo: 2,
             RegistroBienesFisicosPrestamo: 2,
             DevolucionDelPrestamo: 1,
             SemestreAcademico: 1,
-            AcademicRecord: 2,
+            InformacionAcademica: 2,
             MatriculaRealizada: 2,
         }
         for modelo, cantidad in cantidades.items():
             assert sesion.scalar(select(func.count()).select_from(modelo)) == cantidad
-        cuentas = list(sesion.scalars(select(Account)))
-        assert {c.username for c in cuentas} == set(USUARIOS_DEMO)
+        cuentas = list(sesion.scalars(select(Cuenta)))
+        assert {c.usuario for c in cuentas} == set(USUARIOS_DEMO)
         assert USUARIOS_DEMO[0] == "admin"
         assert CLAVE_ADMIN_DEMO == "contra123456"
         for cuenta in cuentas:
-            clave = CLAVE_ADMIN_DEMO if cuenta.username == "admin" else CLAVE_DEMO
-            assert cuenta.password_hash != clave and verify_password(clave, cuenta.password_hash)
-        assert len({c.password_hash for c in cuentas}) == 4
-        assert sum(c.person.is_admin for c in cuentas) == 1
-        assert {p.max_duration for p in sesion.scalars(select(LoanPolicy))} == {3, 7}
-        assert {p.state for p in sesion.scalars(select(Loan))} == {
-            LoanState.ACTIVE,
-            LoanState.RETURNED,
+            clave = CLAVE_ADMIN_DEMO if cuenta.usuario == "admin" else CLAVE_DEMO
+            assert cuenta.hash_contrasena != clave and verificar_contrasena(
+                clave, cuenta.hash_contrasena
+            )
+        assert len({c.hash_contrasena for c in cuentas}) == 4
+        assert sum(c.persona.es_admin for c in cuentas) == 1
+        assert {p.duracion_maxima for p in sesion.scalars(select(PoliticaPrestamo))} == {3, 7}
+        assert {p.estado for p in sesion.scalars(select(Prestamo))} == {
+            EstadoPrestamo.ACTIVO,
+            EstadoPrestamo.DEVUELTO,
         }
-        for reserva in sesion.scalars(select(Reservation)):
-            assert reserva.starts_at.tzinfo is not None and reserva.ends_at.tzinfo is not None
-            assert reserva.ends_at - reserva.starts_at <= timedelta(days=7)
+        for reserva in sesion.scalars(select(Reserva)):
+            assert reserva.inicio.tzinfo is not None and reserva.fin.tzinfo is not None
+            assert reserva.fin - reserva.inicio <= timedelta(days=7)
         lista = sesion.scalar(
-            select(Reservation)
-            .join(PhysicalUnit)
+            select(Reserva)
+            .join(UnidadFisica)
             .where(
-                PhysicalUnit.inventory_code == "DEMO-LAP-002",
+                UnidadFisica.codigo_inventario == "DEMO-LAP-002",
             )
         )
-        assert lista is not None and lista.state == ReservationState.CONFIRMED
-        assert lista.starts_at <= antes < lista.ends_at
+        assert lista is not None and lista.estado == EstadoReserva.CONFIRMADA
+        assert lista.inicio <= antes < lista.fin
 
 
 @pytest.mark.parametrize("inicializada", [False, True])
@@ -190,22 +192,22 @@ def test_rechaza_datos_previos_sin_sembrar_politicas_ni_cambiar_filas(
     inicializar_base_datos(motor_demo)
     with Session(motor_demo) as sesion, sesion.begin():
         if solo_inventario:
-            sesion.add(ItemType(name="Inventario anterior"))
+            sesion.add(TipoBien(nombre="Inventario anterior"))
         else:
-            create_person(
+            crear_persona(
                 sesion,
-                PersonCreate(
-                    document_type="DNI",
-                    document_number="87654321",
-                    first_names="Persona",
-                    last_names="Existente",
-                    institutional_email="persona@example.test",
-                    role=Role.ADMINISTRATIVE,
-                    is_admin=True,
-                    school_affiliation="EPCC",
-                    start_date=datetime.now(UTC).date(),
-                    username="admin",
-                    password="clave-real-no-tocar",
+                AltaPersona(
+                    tipo_documento="DNI",
+                    numero_documento="87654321",
+                    nombres="Persona",
+                    apellidos="Existente",
+                    correo_institucional="persona@example.test",
+                    rol=Rol.ADMINISTRATIVO,
+                    es_admin=True,
+                    afiliacion="EPCC",
+                    fecha_inicio=datetime.now(UTC).date(),
+                    usuario="admin",
+                    contrasena="clave-real-no-tocar",
                 ),
                 None,
             )
@@ -229,9 +231,9 @@ def test_rechaza_esquemas_ajenos_antes_de_crear_tablas(motor_demo: Engine) -> No
 def test_version_anterior_no_cambia_cuentas_existentes(motor_demo: Engine) -> None:
     cargar_demo.cargar_demo(motor_demo)
     with Session(motor_demo) as sesion, sesion.begin():
-        marca = sesion.scalar(select(AuditEvent).where(AuditEvent.action == ACCION_DEMO))
+        marca = sesion.scalar(select(EventoAuditoria).where(EventoAuditoria.accion == ACCION_DEMO))
         assert marca is not None
-        marca.entity_id = "epcc-demo-v1"
+        marca.entidad_id = "epcc-demo-v1"
     original = foto(motor_demo)
     with pytest.raises(CargaDemoRechazada):
         cargar_demo.cargar_demo(motor_demo)
@@ -247,25 +249,27 @@ def test_rechaza_demo_alterada_sin_restaurar_ni_borrar(
     with Session(motor_demo) as sesion, sesion.begin():
         if alteracion == "nueva_persona":
             sesion.add(
-                Person(
-                    first_names="Otra",
-                    last_names="Persona",
-                    document_type="DNI",
-                    document_number="12345678",
-                    institutional_email="otra@example.test",
-                    role=Role.ADMINISTRATIVE,
-                    school_affiliation="EPCC",
-                    start_date=datetime.now(UTC).date(),
+                Persona(
+                    nombres="Otra",
+                    apellidos="Persona",
+                    tipo_documento="DNI",
+                    numero_documento="12345678",
+                    correo_institucional="otra@example.test",
+                    rol=Rol.ADMINISTRATIVO,
+                    afiliacion="EPCC",
+                    fecha_inicio=datetime.now(UTC).date(),
                 )
             )
         elif alteracion == "editar_persona":
-            persona = sesion.scalar(select(Person))
+            persona = sesion.scalar(select(Persona))
             assert persona is not None
-            persona.first_names = "Datos modificados"
+            persona.nombres = "Datos modificados"
         else:
-            marca = sesion.scalar(select(AuditEvent).where(AuditEvent.action == ACCION_DEMO))
+            marca = sesion.scalar(
+                select(EventoAuditoria).where(EventoAuditoria.accion == ACCION_DEMO)
+            )
             assert marca is not None
-            marca.description = "no es JSON"
+            marca.descripcion = "no es JSON"
     original = foto(motor_demo)
     with pytest.raises(CargaDemoRechazada):
         cargar_demo.cargar_demo(motor_demo)
@@ -275,16 +279,18 @@ def test_rechaza_demo_alterada_sin_restaurar_ni_borrar(
 def test_carga_evaluacion_cumple_los_minimos_y_preserva_el_destino(motor_demo: Engine) -> None:
     assert cargar_demo.cargar_demo(motor_demo, evaluacion=True) is True
     with Session(motor_demo) as sesion:
-        roles = dict(sesion.execute(select(Person.role, func.count()).group_by(Person.role)).all())
-        assert roles == {Role.STUDENT: 2, Role.TEACHER: 5, Role.ADMINISTRATIVE: 2}
+        roles = dict(sesion.execute(select(Persona.rol, func.count()).group_by(Persona.rol)).all())
+        assert roles == {Rol.ESTUDIANTE: 2, Rol.DOCENTE: 5, Rol.ADMINISTRATIVO: 2}
         estados = dict(
             sesion.execute(
-                select(PhysicalUnit.state, func.count()).group_by(PhysicalUnit.state)
+                select(UnidadFisica.estado, func.count()).group_by(UnidadFisica.estado)
             ).all()
         )
-        assert estados == {UnitState.AVAILABLE: 15, UnitState.LOANED: 5}
-        abiertas = sesion.scalars(select(Loan).where(Loan.state == LoanState.ACTIVE)).all()
-        assert len({prestamo.unit_id for prestamo in abiertas}) == 5
+        assert estados == {EstadoUnidad.DISPONIBLE: 15, EstadoUnidad.PRESTADA: 5}
+        abiertas = sesion.scalars(
+            select(Prestamo).where(Prestamo.estado == EstadoPrestamo.ACTIVO)
+        ).all()
+        assert len({prestamo.unidad_id for prestamo in abiertas}) == 5
     assert cargar_demo.cargar_demo(motor_demo, evaluacion=True) is False
     with pytest.raises(CargaDemoRechazada):
         cargar_demo.cargar_demo(motor_demo)
@@ -312,15 +318,17 @@ def test_datos_utilizables_desde_la_api(
 ) -> None:
     cargar_demo.cargar_demo(motor_demo)
     fabrica = sessionmaker(bind=motor_demo, expire_on_commit=False, autoflush=False)
-    monkeypatch.setattr(database, "crear_sesion", fabrica)
+    monkeypatch.setattr(base_datos, "crear_sesion", fabrica)
     monkeypatch.setattr(main, "inicializar_base_datos", lambda: inicializar_base_datos(motor_demo))
     with TestClient(main.app) as client:
         tokens = {}
         for usuario in USUARIOS_DEMO:
             clave = CLAVE_ADMIN_DEMO if usuario == "admin" else CLAVE_DEMO
-            login = client.post("/auth/token", data={"username": usuario, "password": clave})
-            assert login.status_code == 200, login.text
-            tokens[usuario] = {"Authorization": "Bearer " + login.json()["access_token"]}
+            iniciar_sesion = client.post(
+                "/auth/token", data={"username": usuario, "password": clave}
+            )
+            assert iniciar_sesion.status_code == 200, iniciar_sesion.text
+            tokens[usuario] = {"Authorization": "Bearer " + iniciar_sesion.json()["access_token"]}
         assert (
             client.post(
                 "/auth/token",
@@ -367,7 +375,7 @@ def test_datos_utilizables_desde_la_api(
         retorno = client.post(
             f"/loans/{entrega.json()['id']}/return",
             headers=admin,
-            json={"condition": "Bueno", "disposition": UnitState.AVAILABLE},
+            json={"condition": "Bueno", "disposition": EstadoUnidad.DISPONIBLE},
         )
         assert retorno.status_code == 200, retorno.text
 
@@ -375,7 +383,9 @@ def test_datos_utilizables_desde_la_api(
 def test_no_se_permite_en_produccion(monkeypatch: pytest.MonkeyPatch) -> None:
     conectar = Mock()
     monkeypatch.setattr(cargar_demo, "obtener_motor", conectar)
-    monkeypatch.setattr(cargar_demo, "get_settings", lambda: Settings(app_env="production"))
+    monkeypatch.setattr(
+        cargar_demo, "obtener_configuracion", lambda: Configuracion(app_env="production")
+    )
     with pytest.raises(SystemExit, match="APP_ENV=development"):
         cargar_demo.main()
     conectar.assert_not_called()
@@ -387,7 +397,9 @@ def test_comando_informa_sin_mostrar_secretos(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(cargar_demo, "obtener_motor", lambda: motor_demo)
-    monkeypatch.setattr(cargar_demo, "get_settings", lambda: Settings(app_env="development"))
+    monkeypatch.setattr(
+        cargar_demo, "obtener_configuracion", lambda: Configuracion(app_env="development")
+    )
     cargar_demo.main()
     salida = capsys.readouterr().out
     assert "Datos de demostración creados" in salida

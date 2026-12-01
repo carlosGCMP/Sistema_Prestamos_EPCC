@@ -24,10 +24,10 @@ El esquema físico utiliza las 43 tablas de los SQL originales, más `bien` y `p
 
 ## Inicio rápido
 
-Requisitos: Python 3.13+, Docker y Docker Compose.
+Requisitos: Python 3.13 o posterior, Docker y Docker Compose.
 
 ```bash
-cp .env.example .env
+test -f .env || cp .env.example .env
 docker compose up -d db
 python -m venv .venv
 source .venv/bin/activate
@@ -42,7 +42,7 @@ El esquema anterior con UUID y tablas en inglés no se transforma automáticamen
 En Windows 11 con Docker Desktop y contenedores Linux, usa PowerShell:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d db
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -95,13 +95,13 @@ No ejecutes `bootstrap_admin` en esa instalación: el cargador ya crea el admini
 
 ```text
 app/
-  api/               Rutas HTTP y composición de la API
-  application/       Casos de uso y esquemas de entrada/salida
-  core/              Seguridad y configuración transversal
-  infrastructure/    Persistencia SQLAlchemy y modelos ORM
+  api/               Rutas HTTP por módulo, reunidas en rutas.py
+  application/       Casos de uso por módulo y esquemas de entrada/salida
+  core/              Seguridad, configuración y reglas transversales
+  infrastructure/    Modelos ORM por dominio y sesiones en base_datos.py
   main.py            Construcción de la aplicación FastAPI
   bootstrap_admin.py Alta interactiva del primer administrador
-frontend/            Interfaz HTML, CSS y JavaScript servida por FastAPI
+frontend/            index.html, aplicacion.js y un módulo JS por pantalla
 migrations/          Historial versionado del esquema PostgreSQL
 tests/               Pruebas de conexión, permisos y recorridos funcionales
 docs/                Arquitectura, planificación y entregables
@@ -110,7 +110,7 @@ docs/                Arquitectura, planificación y entregables
 
 La documentación personal y los informes históricos no vigentes se conservan fuera del repositorio, en la carpeta hermana `Sistema_Prestamos_EPCC_material_local/`.
 
-La separación actual es técnica; los módulos activos comparten una API, una base PostgreSQL y transacciones SQLAlchemy. El navegador consume el backend por HTTP en el mismo origen; no se conecta directamente a PostgreSQL. Las capacidades diferidas no deben interpretarse como funciones disponibles.
+El navegador envía los formularios por HTTP a FastAPI en el mismo origen. La ruta valida los datos y los permisos, delega el caso de uso y comparte su sesión SQLAlchemy. PostgreSQL guarda la operación con su auditoría en una sola transacción. Los alias de `app/application/esquemas.py` enlazan campos públicos como `starts_at` con nombres de Python como `inicio`; los modelos conservan las columnas físicas, como `fecha_reserva`.
 
 Para entender el código, comienza por [conexión y flujo del aplicativo](docs/11-conexion-y-flujo.md): explica el arranque, las sesiones, las transacciones y el recorrido de un formulario hasta PostgreSQL.
 
@@ -124,7 +124,7 @@ ruff format --check app tests
 mypy app
 ```
 
-La suite utiliza SQLite aislado, sin acceder a PostgreSQL local. Comprueba las 45 tablas y sus claves foráneas, BIGINT, arranque, transacciones, permisos, inventario, reservas, versiones de políticas, entregas, devoluciones, registros académicos y reportes de solo lectura. No exige instalar herramientas de navegador ni Node.js.
+Sin `EPCC_TEST_POSTGRES_URL`, la suite utiliza SQLite en memoria y omite los dos casos de concurrencia que requieren PostgreSQL. Para ejecutarlos o correr la suite completa con PostgreSQL, configura esa variable con una base **temporal y vacía** cuyo nombre empiece por `epcc_test_`. Las pruebas crean y retiran sus propias tablas en esa base. Consulta el [flujo de integración](.github/workflows/validacion.yml) para ver un ejemplo aislado. La suite no requiere Node.js ni un navegador.
 
 ## Documentación
 
