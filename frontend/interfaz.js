@@ -142,6 +142,38 @@ export function cantidadTexto(cantidad, singular, plural = singular + "s") {
   return `${cantidad} ${cantidad === 1 ? singular : plural}`;
 }
 
+export function crearPaginacion(id, solicitarPagina, mostrarFilas, mostrarError) {
+  const control = document.querySelector(id);
+  const [anterior, paginaTexto, siguiente] = control.children;
+  const limite = 25;
+  let pagina = 0;
+  let consulta = 0;
+
+  async function cargar(destino = pagina) {
+    const actual = ++consulta;
+    anterior.disabled = siguiente.disabled = true;
+    try {
+      const filas = await solicitarPagina({ limit: limite + 1, offset: destino * limite });
+      if (actual !== consulta) return;
+      if (!filas.length && destino > 0) return cargar(0);
+      pagina = destino;
+      mostrarFilas(filas.slice(0, limite));
+      anterior.disabled = pagina === 0;
+      siguiente.disabled = filas.length <= limite;
+      control.hidden = anterior.disabled && siguiente.disabled;
+      paginaTexto.textContent = "Página " + (pagina + 1);
+    } catch (error) {
+      if (actual !== consulta) return;
+      control.hidden = true;
+      mostrarError(error);
+    }
+  }
+
+  anterior.addEventListener("click", () => cargar(pagina - 1));
+  siguiente.addEventListener("click", () => cargar(pagina + 1));
+  return { cargar, limpiar() { consulta += 1; pagina = 0; control.hidden = true; } };
+}
+
 export function agregarFila(cuerpo, valores) {
   const fila = document.createElement("tr");
   for (const valor of valores) agregarCelda(fila, valor);

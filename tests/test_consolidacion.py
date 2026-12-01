@@ -301,6 +301,12 @@ def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
     lista = client.get("/sanctions", headers=alumno)
     assert lista.status_code == 200, lista.text
     assert lista.json()[0]["estado"] == "ACTIVA"
+    advertencia = client.post("/sanctions", headers=admin, json={**datos, "tipo": "ADVERTENCIA"})
+    assert advertencia.status_code == 201, advertencia.text
+    for offset, esperado in enumerate([advertencia.json()["id"], ident]):
+        pagina = client.get("/sanctions", headers=alumno, params={"limit": 1, "offset": offset})
+        assert pagina.status_code == 200, pagina.text
+        assert [fila["id"] for fila in pagina.json()] == [esperado]
     assert client.post("/reservations", headers=alumno, json=nueva).status_code == 403
     confirmar = client.post(decision, headers=admin, json={"confirm": True})
     assert confirmar.status_code == 409 and "bloqueo" in confirmar.json()["detail"]
@@ -314,7 +320,8 @@ def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
         ).status_code
         == 204
     )
-    assert client.get("/sanctions", headers=alumno).json()[0]["estado"] == "APELADA"
+    apeladas = client.get("/sanctions", headers=alumno).json()
+    assert next(fila for fila in apeladas if fila["id"] == ident)["estado"] == "APELADA"
     assert client.post("/reservations", headers=alumno, json=nueva).status_code == 201
     assert client.post(decision, headers=admin, json={"confirm": True}).status_code == 200
     assert (
@@ -352,7 +359,9 @@ def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(
         ).status_code
         == 204
     )
-    fila = client.get("/sanctions", headers=alumno).json()[0]
+    fila = next(
+        fila for fila in client.get("/sanctions", headers=alumno).json() if fila["id"] == ident
+    )
     assert fila["estado"] == "CUMPLIDA"
     assert fila["cumplimiento"] == "Cumplimiento acreditado"
     assert (
@@ -540,11 +549,14 @@ def test_bandeja_filtra_y_prioriza_antes_del_limite(
     for parametros, reserva in [
         ({"limit": 1}, posterior),
         ({"limit": 1, "prioritize": "true"}, proxima),
+        ({"limit": 1, "prioritize": "true", "offset": 1}, posterior),
+        ({"limit": 1, "prioritize": "true", "offset": 2}, vigente),
         ({"limit": 1, "phase": "EN_CURSO"}, vigente),
     ]:
         respuesta = client.get("/reservations", params=parametros, headers=admin)
         assert respuesta.status_code == 200, respuesta.text
         assert [fila["id"] for fila in respuesta.json()] == [str(reserva.id)]
+    assert client.get("/reservations", params={"offset": -1}, headers=admin).status_code == 422
 
 
 @pytest.mark.skipif(not getenv("EPCC_TEST_POSTGRES_URL"), reason="Requiere PostgreSQL")

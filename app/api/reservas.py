@@ -62,6 +62,7 @@ def listar_reservas(
     actor: ActorAutenticado,
     sesion: SesionPeticion,
     limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0, le=2147483647),
     phase: Literal["PENDIENTE", "POR_INICIAR", "EN_CURSO", "SIN_REVISION", "SIN_ENTREGA"]
     | None = None,
     prioritize: bool = False,
@@ -82,9 +83,8 @@ def listar_reservas(
         # La bandeja prioriza confirmaciones próximas y entregas en curso antes del historial.
         orden = case((fase == "PENDIENTE", 0), (fase == "EN_CURSO", 1), else_=2)
         consulta = consulta.order_by(orden, case((fase == "PENDIENTE", Reserva.inicio)))
-    return list(
-        sesion.scalars(consulta.order_by(Reserva.inicio.desc(), Reserva.id.desc()).limit(limit))
-    )
+    consulta = consulta.order_by(Reserva.inicio.desc(), Reserva.id.desc())
+    return list(sesion.scalars(consulta.offset(offset).limit(limit)))
 
 
 @router.post(

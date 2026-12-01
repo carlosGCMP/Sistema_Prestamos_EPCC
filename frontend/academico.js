@@ -1,4 +1,4 @@
-import { agregarFila, mostrarFechaLima, fechaLocal, llenarSelector, mostrarAviso } from "./interfaz.js?v=8";
+import { agregarFila, mostrarFechaLima, fechaLocal, llenarSelector, mostrarAviso } from "./interfaz.js?v=9";
 
 export function crearAcademico({ solicitarApi, enviarFormularioJson, esAdministrador }) {
   const formularioPeriodo = document.querySelector("#academic-period-form");

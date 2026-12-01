@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/styles.css?v=3">
   <link rel="stylesheet" href="/reportes.css">
   <link rel="stylesheet" href="/consolidacion.css?v=7">
-  <script type="module" src="/aplicacion.js?v=8"></script>
+  <script type="module" src="/aplicacion.js?v=9"></script>
 </head>
 <body>
 
@@ -252,6 +252,11 @@
             </table>
           </div>
           <p id="reservations-empty" class="empty-state" hidden>No hay reservas para mostrar.</p>
+          <div id="reservations-pagination" class="action-row" hidden>
+            <button class="button secondary" type="button" disabled>Anterior</button>
+            <span role="status"></span>
+            <button class="button secondary" type="button" disabled>Siguiente</button>
+          </div>
         </section>
       </section>
 
@@ -530,6 +535,11 @@
             <thead><tr><th>Persona</th><th>Ejemplar</th><th>Tipo</th><th>Estado</th><th>Motivo</th><th>Acciones</th></tr></thead>
             <tbody id="sanctions-table"></tbody></table></div>
           <p id="sanctions-status" role="status"></p>
+          <div id="sanctions-pagination" class="action-row" hidden>
+            <button class="button secondary" type="button" disabled>Anterior</button>
+            <span role="status"></span>
+            <button class="button secondary" type="button" disabled>Siguiente</button>
+          </div>
         </section>
       </section>
     </main>

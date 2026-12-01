@@ -1,4 +1,4 @@
-import { botonAccion, llenarSelector, agregarCelda, mostrarAviso } from "./interfaz.js?v=8";
+import { botonAccion, llenarSelector, agregarCelda, mostrarAviso, crearPaginacion } from "./interfaz.js?v=9";
 
 export function crearSanciones({ solicitarApi, esAdministrador, enviarFormularioJson }) {
   const alta = document.querySelector("#sanction-form");
@@ -37,30 +37,38 @@ export function crearSanciones({ solicitarApi, esAdministrador, enviarFormulario
     (apelar ? accion.elements.motivo : accion.elements.accion).focus();
   }
 
+  function mostrarSanciones(filas) {
+    tabla.replaceChildren();
+    for (const registro of filas) {
+      const fila = document.createElement("tr");
+      const motivo = [registro.motivo, registro.apelacion && `Apelación: ${registro.apelacion}`,
+        registro.cumplimiento && `Cumplimiento: ${registro.cumplimiento}`,
+        registro.decision && `Última decisión: ${registro.decision}`].filter(Boolean).join(" · ");
+      for (const valor of [registro.persona, registro.objeto, tipos[registro.tipo] || registro.tipo, registro.estado, motivo]) {
+        agregarCelda(fila, valor);
+      }
+      const acciones = agregarCelda(fila, "");
+      if (registro.puede_resolver && ["ACTIVA", "APELADA"].includes(registro.estado)) {
+        acciones.append(botonAccion("Resolver", () => abrir(registro, false)));
+      }
+      if (registro.puede_apelar) {
+        acciones.append(botonAccion("Apelar", () => abrir(registro, true)));
+      }
+      tabla.append(fila);
+    }
+    estado.textContent = filas.length === 0 ? "No hay sanciones registradas." : "";
+  }
+
+  const paginacion = crearPaginacion("#sanctions-pagination",
+    (parametros) => solicitarApi("/sanctions?" + new URLSearchParams(parametros)),
+    mostrarSanciones, (error) => { estado.textContent = error.message; });
+
   async function cargar(prestamoId = null) {
     estado.textContent = "Cargando…";
+    const historial = paginacion.cargar();
+    if (!esAdministrador()) return historial;
     try {
-      const [filas, prestamos] = await Promise.all([
-        solicitarApi("/sanctions"), esAdministrador() ? solicitarApi("/loans?limit=500") : [],
-      ]);
-      tabla.replaceChildren();
-      for (const registro of filas) {
-        const fila = document.createElement("tr");
-        const motivo = [registro.motivo, registro.apelacion && `Apelación: ${registro.apelacion}`,
-          registro.cumplimiento && `Cumplimiento: ${registro.cumplimiento}`,
-          registro.decision && `Última decisión: ${registro.decision}`].filter(Boolean).join(" · ");
-        for (const valor of [registro.persona, registro.objeto, tipos[registro.tipo] || registro.tipo, registro.estado, motivo]) {
-          agregarCelda(fila, valor);
-        }
-        const acciones = agregarCelda(fila, "");
-        if (registro.puede_resolver && ["ACTIVA", "APELADA"].includes(registro.estado)) {
-          acciones.append(botonAccion("Resolver", () => abrir(registro, false)));
-        }
-        if (registro.puede_apelar) {
-          acciones.append(botonAccion("Apelar", () => abrir(registro, true)));
-        }
-        tabla.append(fila);
-      }
+      const prestamos = await solicitarApi("/loans?limit=500");
       llenarSelector(alta.elements.prestamo_id, prestamos,
         (p) => `${p.unit_code} · ${p.applicant_name} · ${p.state.replaceAll("_", " ").toLowerCase()}`, "Elegir préstamo");
       if (prestamoId) {
@@ -75,15 +83,15 @@ export function crearSanciones({ solicitarApi, esAdministrador, enviarFormulario
         alta.elements.motivo.focus();
       }
       alta.querySelector('button[type="submit"]').disabled = alta.elements.prestamo_id.disabled;
-      estado.textContent = filas.length ? `${filas.length} sanciones` : "No hay sanciones registradas.";
-    } catch (error) { estado.textContent = error.message; }
+    } catch (error) { mostrarAviso(error.message, true); }
+    await historial;
   }
 
   alta.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enviarFormularioJson(alta, "/sanctions", (datos) => Object.fromEntries(datos), "Sanción registrada.", async () => {
       actualizarAyuda();
-      await cargar();
+      await paginacion.cargar(0);
     });
   });
   accion.addEventListener("submit", async (evento) => {
@@ -99,12 +107,14 @@ export function crearSanciones({ solicitarApi, esAdministrador, enviarFormulario
       });
       dialogo.close();
       mostrarAviso(apelacion ? "Apelación enviada." : "Decisión registrada.");
-      await cargar();
+      await paginacion.cargar();
     } catch (error) { mensaje.textContent = error.message; }
     finally { boton.disabled = false; }
   });
   return { cargar, limpiar() {
+    paginacion.limpiar();
     tabla.replaceChildren();
+    estado.textContent = "";
     alta.reset();
     actualizarAyuda();
     if (dialogo.open) dialogo.close();

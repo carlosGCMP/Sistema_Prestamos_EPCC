@@ -149,13 +149,6 @@ class PersonaSalida(EsquemaORM):
     solicitante_id: Annotated[Identificador | None, Field(alias="applicant_id")] = None
 
 
-class CuentaSalida(EsquemaORM):
-    id: Identificador
-    persona_id: Annotated[Identificador, Field(alias="person_id")]
-    usuario: Annotated[str, Field(alias="username")]
-    activo: Annotated[bool, Field(alias="active")]
-
-
 class AltaCategoria(EsquemaAPI):
     tipo_bien_id: Annotated[Identificador, Field(alias="item_type_id")]
     nombre: Annotated[TextoRecortado, Field(alias="name")] = Field(min_length=2, max_length=100)
@@ -417,25 +410,3 @@ class BandejaPrestamos(EsquemaAPI):
     total: int
     total_abiertos: Annotated[int, Field(alias="open_count")]
     total_vencidos: Annotated[int, Field(alias="overdue_count")]
-
-
-class AmpliacionSalida(EsquemaORM):
-    id: Identificador
-    prestamo_id: Annotated[Identificador, Field(alias="loan_id")]
-    numero: Annotated[int, Field(alias="sequence")]
-    vencimiento_anterior: Annotated[datetime, Field(alias="previous_due_at")]
-    nuevo_vencimiento: Annotated[datetime, Field(alias="new_due_at")]
-    administrador_id: Annotated[Identificador, Field(alias="administrator_id")]
-    fecha_autorizacion: Annotated[datetime, Field(alias="authorized_at")]
-
-
-class AuditoriaSalida(EsquemaORM):
-    id: Identificador
-    actor_id: Identificador | None
-    tipo_actor: Annotated[str, Field(alias="actor_type")]
-    accion: Annotated[str, Field(alias="action")]
-    tipo_entidad: Annotated[str, Field(alias="entity_type")]
-    entidad_id: Annotated[str, Field(alias="entity_id")]
-    resultado: Annotated[str, Field(alias="result")]
-    detalles: Annotated[dict[str, Any], Field(alias="details")]
-    fecha_evento: Annotated[datetime, Field(alias="occurred_at")]

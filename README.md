@@ -102,13 +102,14 @@ app/
   main.py            Construcción de la aplicación FastAPI
   bootstrap_admin.py Alta interactiva del primer administrador
 frontend/            index.html, aplicacion.js y un módulo JS por pantalla
-migrations/          Historial versionado del esquema PostgreSQL
+migrations/          Revisiones de instalaciones históricas
 tests/               Pruebas de conexión, permisos y recorridos funcionales
-docs/                Arquitectura, planificación y entregables
+docs/                Guías vigentes, diagramas y referencias históricas
+  historico/          Planeación, incrementos y revisiones anteriores
 .vscode/             Preferencias para ocultar artefactos locales del explorador
 ```
 
-La documentación personal y los informes históricos no vigentes se conservan fuera del repositorio, en la carpeta hermana `Sistema_Prestamos_EPCC_material_local/`.
+El [índice de documentación](docs/README.md) ubica las guías vigentes y los documentos de etapas anteriores. La documentación personal y los entregables locales se guardan en la carpeta hermana `Sistema_Prestamos_EPCC_material_local/`.
 
 El navegador envía los formularios por HTTP a FastAPI en el mismo origen. La ruta valida los datos y los permisos, delega el caso de uso y comparte su sesión SQLAlchemy. PostgreSQL guarda la operación con su auditoría en una sola transacción. Los alias de `app/application/esquemas.py` enlazan campos públicos como `starts_at` con nombres de Python como `inicio`; los modelos conservan las columnas físicas, como `fecha_reserva`.
 
@@ -128,4 +129,4 @@ Sin `EPCC_TEST_POSTGRES_URL`, la suite utiliza SQLite en memoria y omite los dos
 
 ## Documentación
 
-Comienza por [políticas y guía de uso](docs/13-politicas-y-guia-de-uso.md) o por el [índice de documentación](docs/README.md). Los planes básicos y documentos de incrementos anteriores se conservan como referencias históricas, no como descripción de funciones pendientes actuales.
+Para presentar el sistema, abre la [guía del tercer examen](docs/20-guia-entrega-examen-final.md). Comienza por [políticas y guía de uso](docs/13-politicas-y-guia-de-uso.md) o por el [índice de documentación](docs/README.md). Los planes básicos y documentos de incrementos anteriores se conservan como referencias históricas, no como descripción de funciones pendientes actuales.

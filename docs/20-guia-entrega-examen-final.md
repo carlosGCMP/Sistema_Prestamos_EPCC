@@ -1,77 +1,68 @@
-# Guía de entrega del examen final
+# Guía de entrega del tercer examen
 
-**Grupo 04 · Sistema de Préstamos EPCC**
+Grupo 04 · Sistema de Préstamos EPCC · Rama `feat/consolidacion-sistema`
 
-**Fecha de revisión** 29 de noviembre de 2026 · Lima
+## Alcance que se presenta
 
-**Rama de entrega** `feat/consolidacion-sistema`
+Usuarios, Catálogo e Inventario, Reservas, Políticas, Préstamos, Vinculación Académica,
+Reportes y Sanciones. El flujo principal es solicitar, confirmar, entregar y devolver.
+Los [flujos técnicos](22-funcionamiento-completo.md) y la [guía de reglas](13-politicas-y-guia-de-uso.md)
+describen las acciones y las validaciones de cada módulo.
 
-## Revisión del código actualizado
+## Base para la demostración
 
-El pull de consolidación confirmó que la copia local coincide con GitHub. Frente al paquete anterior (`4164c72`), la rama incorpora tres commits:
+El 1 de diciembre de 2026 se contrastó el padrón del curso con la base local
+`epcc_evaluacion`. Presenta los conteos agregados y muestra los datos desde la interfaz.
 
-| Commit | Cambio |
+| Requisito | Evidencia en la base de evaluación |
 | --- | --- |
-| `a713a21` | Separa los modelos de datos por dominio e incorpora los archivos SQL de Bien y Préstamo. |
-| `cca9441` | Ajusta el módulo de conexión y amplía las pruebas de arranque y sesiones. |
-| `bcb7516` | Reordena los modelos y añade pruebas de sus importaciones y del registro compartido del esquema. |
+| Todos los alumnos de la clase registrados | 49 de 49 coincidencias por nombre y apellidos, con cuenta activa. Hay 51 estudiantes activos en total, incluidos dos de demostración adicionales. |
+| Al menos 5 docentes y 2 administrativos | 5 docentes y 2 administrativos activos. La atribución administrativa se controla en la cuenta. |
+| Al menos 20 artículos | 20 fichas y 20 unidades físicas: 15 disponibles y 5 prestadas. |
+| Al menos 5 artículos prestados | 5 unidades prestadas vinculadas a 5 préstamos abiertos. Los cinco estaban vencidos al verificar. El vencimiento conserva la unidad prestada hasta su devolución. |
 
-En `feat/union_01` apareció `71e047e`, que añade un comentario a una función del frontend. La rama de entrega sigue siendo consolidación. La [revisión funcional](19-revision-funcional-consolidacion.md) conserva el diagnóstico del commit anterior. El cierre del examen ajusta Reservas y Reportes para orientar al usuario cuando vence una solicitud sin revisión.
+Para abrir la base existente desde la carpeta de consolidación, con Docker y el
+entorno Python preparados, ejecuta:
 
-La demo arrancó con PostgreSQL en el puerto 8002 y respondieron las consultas de Usuarios, Inventario, Reservas, Préstamos, Políticas, Académico, Sanciones y Reportes. Pasaron **161 pruebas con PostgreSQL habilitado**, Ruff, la verificación de formato y mypy. La [validación de GitHub Actions](https://github.com/carlosGCMP/Sistema_Prestamos_EPCC/actions/runs/45964796268) de `bcb7516` terminó correctamente.
+```bash
+docker compose -f docker-compose.demo.yml up -d db
+export DATABASE_URL='postgresql+psycopg://epcc_demo:epcc_demo@127.0.0.1:5434/epcc_evaluacion'
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8002
+```
 
-## Requisitos y evidencia para la entrega
+Abre [la aplicación de evaluación](http://127.0.0.1:8002/). La base de evaluación reside
+en el volumen local de PostgreSQL. Para una instalación nueva, la
+[guía de preparación](18-evaluacion-entrega.md#preparar-la-base-de-evaluación)
+explica cómo crear esa base y usar datos ficticios de ejemplo. El padrón del aula se
+contrasta y se carga aparte. Las cuentas públicas de prueba están en la
+[guía de la demo](datos-demo.md#entrar-a-la-plataforma).
 
-| Requisito | Estado verificado | Evidencia para presentar |
-| --- | --- | --- |
-| Todos los módulos completos | El alcance confirmado comprende los ocho módulos operativos. | Ensayar cada recorrido desde la interfaz y mostrar sus validaciones. |
-| Todos los alumnos de la clase registrados | Se verificaron 49 de 49 alumnos por nombre y apellidos, todos con cuenta activa. Hay dos alumnos ficticios adicionales. | Presentar el conteo agregado. Los CUI, códigos, documentos y correos de los 49 alumnos son de prueba. |
-| Por lo menos 5 docentes y 2 administrativos | Hay 5 docentes y 2 administrativos ficticios. Uno tiene atribución de administrador. | Mostrar el conteo por rol y distinguir el rol administrativo del permiso para operar. Verificar las cuentas de la base que se vaya a presentar. |
-| Al menos 20 artículos | Hay 20 fichas, 20 unidades físicas y 15 disponibles en la demo. | Mostrar el total en Reportes y algunos ejemplares identificados por código en Inventario. |
-| 5 artículos prestados | Hay 5 unidades en estado **Prestada**, ligadas a 5 préstamos abiertos. En la demo actual los cinco figuran vencidos. | Mostrar Inventario y Préstamos. Si la rúbrica pide préstamos dentro de plazo, preparar y verificar los cinco justo antes del examen. |
-| Todos los integrantes conocen el sistema | El ensayo individual queda pendiente de registro. | Cada integrante realiza el circuito, explica las reglas y ubica los módulos en el código. Anotar nombre, fecha y resultado. |
-| Informe del sistema | El PDF de entrega identifica el commit empacado y presenta el alcance de ocho módulos. | Mostrar el modelo de datos por dominio, la arquitectura y la evidencia de la base que se presentará. |
-| Actividades de cada integrante | Existe un PDF basado en commits de referencia. Requiere validar el listado y las tareas fuera de Git. | Cada integrante confirma su nombre, contribuciones, evidencia y período. Incluir un commit, archivo o artefacto de respaldo por actividad cuando exista. |
+## Ensayo de los ocho módulos
 
-## Preparar la base y ensayar
+1. Entra como estudiante y usa un ejemplar disponible que no forme parte de los cinco prestados.
+2. Consulta su política y elige un turno válido. Solicita con la anticipación indicada por la pantalla.
+3. Entra como administrador y confirma antes de la hora de inicio. Durante el turno, registra la entrega y la devolución.
+4. Abre Reportes por usuario y por ejemplar. Comprueba que coincidan el historial y el estado de la unidad.
+5. Muestra un cruce, una solicitud fuera de horario o una reserva vencida sin revisión. Explica el criterio y la acción que se ofrece.
+6. Muestra el alta o consulta de un perfil, el registro académico y una sanción con apelación.
+7. Registra el ensayo de cada integrante con su nombre, fecha y resultado.
 
-1. Elegir la base que se mostrará. La [demo de evaluación](http://127.0.0.1:8002/) usa datos ficticios. La [guía técnica de evaluación](18-evaluacion-entrega.md#preparar-la-base-de-evaluación) explica cómo preparar una base de demostración separada y volver a contar los registros.
-2. Verificar que la base elegida sea la que contiene los 49 alumnos. Presentar evidencia agregada y mantener los datos personales fuera del repositorio y del código comprimido.
-3. Confirmar en la misma base los roles, las unidades y los préstamos. El vencimiento aumenta el atraso y conserva la unidad como prestada hasta su devolución. Si se requieren cinco préstamos sin vencer, hacer el ensayo en jornada y validar la columna de vencimiento antes de presentar.
-4. Ensayar un caso con un bien disponible. Entrar como estudiante, buscar por código e intervalo, revisar la política y solicitar. Entrar como administrador y confirmar antes del inicio. Durante el turno, registrar la entrega y la devolución. Verificar la unidad y su historial en Reportes. Usar un ejemplar distinto de los cinco reservados para mostrar el requisito.
-5. Ensayar un caso alternativo. Mostrar un cruce, un horario inhábil o una devolución inválida y explicar por qué se rechaza. En una solicitud que llega al inicio sin aprobación, mostrar la fase **Vencida sin revisión**. Mostrar cómo el titular puede pedir otro horario y cómo el administrador puede rechazar con motivo.
-6. Completar el recorrido de los demás módulos. Buscar una cuenta, mostrar una política por rol y tipo, consultar una matrícula, explicar una sanción y su apelación, y localizar el historial de una unidad. Cada persona del grupo debe poder repetirlo.
+La atención es de lunes a viernes de 09:00 a 18:00, hora de Lima. Los recorridos de
+escritura también se validan en una base temporal mediante las pruebas automatizadas.
 
-Para preparar los turnos, considera el horario de lunes a viernes, de 09:00 a 18:00, hora de Lima, y el inicio y fin de cada reserva. Para el detalle del circuito y las reglas, consulta el [modelo, políticas y arquitectura](18-evaluacion-entrega.md).
+## Archivos que se entregan
 
-## Armar los tres archivos
-
-### 1. Código comprimido
-
-Generar el ZIP desde el commit elegido de consolidación. Incluir fuentes, SQL, configuración de ejemplo, documentación y pruebas. Usar solo archivos versionados para que el paquete sea reproducible.
-
-Desde la raíz del repositorio de consolidación:
+1. **Código comprimido.** Genera el ZIP desde el commit evaluado y prueba que se extraiga.
+2. **Informe del sistema.** Incluye el modelo, ocho módulos, políticas y evidencia agregada.
+3. **Actividades del equipo.** Incluye quién hizo cada actividad y la evidencia correspondiente. Cada integrante confirma el registro y su ensayo.
 
 ```bash
 git status -sb
 git rev-parse --short HEAD
 git archive --format=zip --prefix=Sistema_Prestamos_EPCC/ \
-  --output=../Grupo04_Codigo_EPCC_Final.zip HEAD
-unzip -tq ../Grupo04_Codigo_EPCC_Final.zip
+  --output=../Grupo04_Codigo_EPCC.zip HEAD
+unzip -tq ../Grupo04_Codigo_EPCC.zip
 ```
 
-Probar la instalación desde una extracción nueva. El ZIP anterior quedó generado en `4164c72`; regenerarlo para incluir la modularización.
-
-### 2. Informe del sistema en PDF
-
-- Portada o encabezado académico con grupo, integrantes validados, curso, fecha y commit evaluado.
-- Objetivo, roles, alcance de módulos y reglas que condicionan el préstamo.
-- Modelo de dominio legible con Persona, Cuenta, Unidad, Reserva, Préstamo, Devolución, Política y Sanción. Indicar qué contextos operan en la entrega.
-- Arquitectura desde el formulario HTML y JavaScript hasta FastAPI, casos de uso, sesión SQLAlchemy y PostgreSQL. Explicar qué cambios quedan juntos en la confirmación, entrega y devolución.
-- Explicación por módulo con un flujo y sus validaciones principales. Incluir evidencia agregada de usuarios, bienes, préstamos y pruebas con la versión final.
-
-### 3. Actividades del equipo en PDF
-
-Usar una fila por actividad con integrante, fecha o período, tarea, resultado y evidencia. Incluir diseño, implementación, documentación, pruebas y coordinación según corresponda. Identificar las tareas compartidas y pedir a cada integrante que confirme su registro. Añadir el resultado de su ensayo de funcionamiento.
-
-Antes de subir los tres archivos, verificar que abren correctamente, que los dos PDF identifican la misma versión que el ZIP y que las cantidades declaradas coinciden con la base que se demostrará.
+Comprueba que los tres archivos corresponden al mismo commit y conserva el padrón y
+las credenciales de uso real fuera del ZIP.

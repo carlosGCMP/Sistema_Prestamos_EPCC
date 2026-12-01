@@ -59,7 +59,14 @@ def tiene_bloqueo(sesion: Session, solicitante_id: int) -> bool:
     )
 
 
-def listar(sesion: Session, actor: Persona, prestamo_id: int | None) -> list[dict[str, object]]:
+def listar(
+    sesion: Session,
+    actor: Persona,
+    prestamo_id: int | None,
+    *,
+    limite: int,
+    desplazamiento: int,
+) -> list[dict[str, object]]:
     consulta = (
         select(
             Sancion,
@@ -79,13 +86,12 @@ def listar(sesion: Session, actor: Persona, prestamo_id: int | None) -> list[dic
         .join(EstadoDeLaSancion, EstadoDeLaSancion.id_estado == Sancion.id_estado)
         .outerjoin(ApelacionDeSancion)
         .outerjoin(CumplimientoDeSancion)
-        .order_by(Sancion.id_sancion.desc())
-        .limit(200)
     )
     if not actor.es_admin:
         consulta = consulta.where(Persona.id == actor.id)
     if prestamo_id is not None:
         consulta = consulta.where(Prestamo.id == prestamo_id)
+    consulta = consulta.order_by(Sancion.id_sancion.desc()).offset(desplazamiento).limit(limite)
     filas = sesion.execute(consulta).all()
     decisiones: dict[str, object] = {}
     ids = [str(fila[0].id_sancion) for fila in filas]

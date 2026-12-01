@@ -53,7 +53,7 @@ La API verifica los permisos aunque se invoque fuera de la interfaz. Una sesión
 
 Para repetir el recorrido, sigue la [guía de la demo aislada](datos-demo.md). Si la oficina está cerrada, la reserva de entrega de la demo se programa para el siguiente turno hábil. Las pruebas automáticas fijan el reloj cuando validan operaciones dependientes de la hora.
 
-La matriz describe recorridos reproducibles. Los resultados de versiones anteriores están en la [verificación de frontend](21-verificacion-frontend.md). Para ejecutar la verificación del árbol actual:
+La matriz describe recorridos reproducibles. Los resultados de versiones anteriores están en la [verificación de frontend](historico/21-verificacion-frontend.md). Para ejecutar la verificación del árbol actual:
 
 ```bash
 python -m pip install -e '.[dev]'

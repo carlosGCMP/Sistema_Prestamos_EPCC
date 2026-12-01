@@ -125,8 +125,8 @@ vinculación debe limitar el acceso de una cuenta activa. El código aplica el
 bloqueo de sanciones a las nuevas solicitudes y a la confirmación de las
 pendientes. Al desactivar a un titular se cancelan sus reservas pendientes o
 confirmadas cuyo intervalo aún no termina; los préstamos abiertos conservan
-su devolución. Los listados generales de Reservas y Sanciones siguen limitados;
-la bandeja de entregas filtra antes de aplicar su límite y el seguimiento de
-Reportes ofrece paginación. La [revisión funcional](19-revision-funcional-consolidacion.md)
-y la [verificación de formularios](21-verificacion-frontend.md) documentan
+su devolución. Los historiales de Reservas y Sanciones se pueden recorrer por páginas.
+La bandeja de entregas filtra las reservas vigentes antes de aplicar su límite.
+Préstamos y el seguimiento de Reportes también ofrecen paginación. La [revisión funcional](historico/19-revision-funcional-consolidacion.md)
+y la [verificación de formularios](historico/21-verificacion-frontend.md) documentan
 el comportamiento observado en versiones anteriores.

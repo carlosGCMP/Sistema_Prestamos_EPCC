@@ -1,14 +1,14 @@
-import { crearAcademico } from "./academico.js?v=8";
-import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=8";
-import { crearInventario } from "./inventario.js?v=8";
-import { crearPoliticas } from "./politicas.js?v=8";
-import { crearPrestamos } from "./prestamos.js?v=8";
-import { crearReportes } from "./reportes.js?v=8";
-import { crearReservas } from "./reservas.js?v=8";
-import { crearSanciones } from "./sanciones.js?v=8";
-import { crearSolicitud } from "./solicitud-reserva.js?v=8";
-import { nombresRoles, mostrarAviso } from "./interfaz.js?v=8";
-import { crearUsuarios } from "./usuarios.js?v=8";
+import { crearAcademico } from "./academico.js?v=9";
+import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=9";
+import { crearInventario } from "./inventario.js?v=9";
+import { crearPoliticas } from "./politicas.js?v=9";
+import { crearPrestamos } from "./prestamos.js?v=9";
+import { crearReportes } from "./reportes.js?v=9";
+import { crearReservas } from "./reservas.js?v=9";
+import { crearSanciones } from "./sanciones.js?v=9";
+import { crearSolicitud } from "./solicitud-reserva.js?v=9";
+import { nombresRoles, mostrarAviso } from "./interfaz.js?v=9";
+import { crearUsuarios } from "./usuarios.js?v=9";
 
 const claveToken = "epcc_access_token";
 const claveVistaActiva = "epcc_active_view";
@@ -92,6 +92,7 @@ function mostrarIngreso(error = "") {
   usuarios.limpiar();
   inventario.limpiar();
   reportes.limpiar();
+  reservas.limpiar();
   sanciones.limpiar();
   solicitud.limpiar();
   for (const dialogo of document.querySelectorAll("dialog[open]")) dialogo.close();
@@ -192,7 +193,7 @@ const prestamos = crearPrestamos({
     return sanciones.cargar(prestamo.id);
   },
 });
-const solicitud = crearSolicitud({ solicitarApi, actualizarListado: () => reservas.cargar() });
+const solicitud = crearSolicitud({ solicitarApi, actualizarListado: () => reservas.cargar(0) });
 const reservas = crearReservas({
   solicitarApi, esAdministrador, puedeSolicitar, personaActual,
   seleccionarOtroHorario: solicitud.elegirBien,

@@ -1,6 +1,6 @@
 import {
   agregarFila, botonSeguro as boton, mostrarFechaLima, fechaLima, llenarSelector, agregarCelda, mostrarDetalle, mostrarAviso,
-} from "./interfaz.js?v=8";
+} from "./interfaz.js?v=9";
 
 export function crearPoliticas({ solicitarApi, enviarFormularioJson, esAdministrador, puedeSolicitar }) {
   const formularioPolitica = document.querySelector("#policy-form");

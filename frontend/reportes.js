@@ -1,4 +1,4 @@
-import { cantidadTexto, mostrarFechaLima, fechaLima, llenarSelector, agregarCelda } from "./interfaz.js?v=8";
+import { cantidadTexto, mostrarFechaLima, fechaLima, llenarSelector, agregarCelda } from "./interfaz.js?v=9";
 
 // Reportes solo consulta datos: no crea ni modifica registros.
 export function crearReportes({ solicitarApi, esAdministrador }) {

@@ -34,7 +34,7 @@ dev = [
 line-length = 100
 target-version = "py313"
 # Este archivo de conexión se conserva exactamente como fue entregado.
-extend-exclude = ["scripts/polish_exam_pdf_figures.py", "app/conexion_python_base_datos.py"]
+extend-exclude = ["app/conexion_python_base_datos.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

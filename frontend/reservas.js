@@ -1,13 +1,18 @@
 import {
-  mostrarEstado, pedirConfirmacion, pedirMotivo, botonAccion, mostrarFechaLima, agregarCelda, mostrarAviso,
-} from "./interfaz.js?v=8";
+  mostrarEstado, pedirConfirmacion, pedirMotivo, botonAccion, mostrarFechaLima, agregarCelda, mostrarAviso, crearPaginacion,
+} from "./interfaz.js?v=9";
 
 export function crearReservas({
   solicitarApi, esAdministrador, puedeSolicitar, personaActual, seleccionarOtroHorario, abrirEntrega,
 }) {
-  async function cargarReservas() {
-    const reservas = await solicitarApi(esAdministrador() ? "/reservations?prioritize=true" : "/reservations");
-    const cuerpo = document.querySelector("#reservations-table");
+  const cuerpo = document.querySelector("#reservations-table");
+  const paginacion = crearPaginacion("#reservations-pagination", (parametros) => {
+    const consulta = new URLSearchParams(parametros);
+    if (esAdministrador()) consulta.set("prioritize", true);
+    return solicitarApi("/reservations?" + consulta);
+  }, mostrarReservas, (error) => mostrarAviso(error.message, true));
+
+  function mostrarReservas(reservas) {
     cuerpo.replaceChildren();
     for (const reserva of reservas) {
       const fila = document.createElement("tr");
@@ -68,7 +73,7 @@ export function crearReservas({
         method: "POST", body: JSON.stringify({ confirm: confirmar, reason: motivo?.trim() || null }),
       });
       mostrarAviso(confirmar ? "Reserva confirmada." : "Reserva rechazada.");
-      await cargarReservas();
+      await paginacion.cargar();
     } catch (error) { mostrarAviso(error.message, true); }
   }
 
@@ -84,9 +89,9 @@ export function crearReservas({
       const consulta = motivo ? `?reason=${encodeURIComponent(motivo.trim())}` : "";
       await solicitarApi(`/reservations/${reservaId}/cancel${consulta}`, { method: "POST" });
       mostrarAviso("Reserva cancelada.");
-      await cargarReservas();
+      await paginacion.cargar();
     } catch (error) { mostrarAviso(error.message, true); }
   }
 
-  return { cargar: cargarReservas };
+  return paginacion;
 }
