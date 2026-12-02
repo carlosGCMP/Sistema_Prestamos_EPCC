@@ -27,3 +27,18 @@
 }
 #loans-queue:empty, #loan-due-summary:empty { display: none; }
 .loan-history .filter-field { min-width: min(100%, 12rem); }
+
+.people-directory #people-filters {
+  padding: var(--space-4);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+}
+.people-directory #people-filters .wide-field { grid-column: auto; }
+#people-table td:first-child { font-weight: 750; }
+#profile-editor :is(#profile-edit-form,#role-edit-form) { border-inline-start: .2rem solid var(--primary); }
+@media (max-width: 900px) {
+  .people-directory #people-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .people-directory #people-filters { grid-template-columns: minmax(0, 1fr); }
+}

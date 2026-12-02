@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/layout.css?v=21">
   <link rel="stylesheet" href="/reportes.css?v=22">
   <link rel="stylesheet" href="/acceso.css?v=21">
-  <link rel="stylesheet" href="/pantallas.css?v=24">
+  <link rel="stylesheet" href="/pantallas.css?v=25">
   <script type="module" src="/aplicacion.js?v=22"></script>
 </head>
 <body>
@@ -361,7 +361,27 @@
           <div class="view-actions"><a class="button primary admin-only" href="#person-form" data-form-target="person-form" hidden>Registrar persona</a>
           <button class="button secondary refresh-button" type="button">Actualizar</button></div>
         </div>
-        <section class="panel">
+        <section class="panel directory-panel people-directory">
+          <form id="people-filters" class="forms-grid">
+            <label>Nombre, CUI o código<input name="search" maxlength="100" type="search"></label>
+            <label>Rol<select name="role"><option value="">Todos</option><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
+            <label>Estado<select name="state"><option value="">Todos</option><option value="ACTIVA">Activa</option><option value="INACTIVA">Inactiva</option></select></label>
+            <button class="button secondary" type="submit">Buscar personas</button>
+          </form>
+          <div class="panel-heading"><div><h2>Personas registradas</h2><p>Las cuentas desactivadas ya no pueden iniciar sesión.</p></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th>Nombre</th><th>Correo</th><th>Rol base</th>
+                <th>Identificador</th><th>Admin</th><th>Estado</th>
+                <th>Acciones</th>
+              </tr></thead>
+              <tbody id="people-table"></tbody>
+            </table>
+          </div>
+          <p id="people-empty" class="empty-state" hidden>No encontramos personas con estos filtros. Prueba otro nombre o estado.</p>
+        </section>
+        <section class="panel editor-panel">
           <div class="panel-heading"><div><h2>Registrar persona</h2><p>La atribución administrativa solo puede otorgarse a Docente o Personal administrativo.</p></div></div>
           <form id="person-form" class="forms-grid user-form">
             <label class="wide-field">Rol base<select name="role" required><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
@@ -411,27 +431,6 @@
             </details>
             <button class="button primary" type="submit">Crear usuario</button>
           </form>
-        </section>
-
-        <section class="panel">
-          <form id="people-filters" class="forms-grid">
-            <label>Nombre, CUI o código<input name="search" maxlength="100" type="search"></label>
-            <label>Rol<select name="role"><option value="">Todos</option><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
-            <label>Estado<select name="state"><option value="">Todos</option><option value="ACTIVA">Activa</option><option value="INACTIVA">Inactiva</option></select></label>
-            <button class="button secondary" type="submit">Buscar personas</button>
-          </form>
-          <div class="panel-heading"><div><h2>Personas registradas</h2><p>Las cuentas desactivadas ya no pueden iniciar sesión.</p></div></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr>
-                <th>Nombre</th><th>Correo</th><th>Rol base</th>
-                <th>Identificador</th><th>Admin</th><th>Estado</th>
-                <th>Acciones</th>
-              </tr></thead>
-              <tbody id="people-table"></tbody>
-            </table>
-          </div>
-          <p id="people-empty" class="empty-state" hidden>No encontramos personas con estos filtros. Prueba otro nombre o estado.</p>
         </section>
       </section>
 
