@@ -830,3 +830,7 @@ textarea { resize: vertical; min-height: 92px; padding: 12px; line-height: 1.55;
   border-radius: 50%;
   animation: giro .7s linear infinite;
 }
+
+@media (max-width: 960px) {
+  .topbar { position: static; }
+}

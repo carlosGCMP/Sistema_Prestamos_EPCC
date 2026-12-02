@@ -32,6 +32,15 @@ export function prepararTablas() {
     aviso.textContent = "Desliza la tabla para ver las demás columnas.";
     controles.after(aviso);
 
+    const porPagina = ["units-table", "people-table"].includes(cuerpo.id) ? 15 : Infinity;
+    const paginas = document.createElement("div");
+    paginas.className = "action-row";
+    paginas.hidden = true;
+    paginas.innerHTML = '<button type="button" class="button secondary">Anterior</button><span role="status"></span><button type="button" class="button secondary">Siguiente</button>';
+    const [anterior, estadoPagina, siguiente] = paginas.children;
+    if (Number.isFinite(porPagina)) region.after(paginas);
+    let pagina = 0;
+
     const opciones = () => {
       const seleccionado = orden.value;
       orden.replaceChildren(new Option("Orden de la bandeja", ""));
@@ -52,6 +61,7 @@ export function prepararTablas() {
     const observer = new MutationObserver(() => {
       filas = [...cuerpo.rows];
       opciones();
+      pagina = 0;
       aplicar();
     });
 
@@ -62,20 +72,30 @@ export function prepararTablas() {
       const ordenadas = orden.value ? [...filas].sort((a, b) =>
         direccion * numerico.compare(valorOrden(a.cells[columna]), valorOrden(b.cells[columna]))) : filas;
       const claves = termino.split(/\s+/).filter(Boolean);
-      let visibles = 0;
+      const coinciden = ordenadas.filter((fila) => {
+        const datos = textoBusqueda(fila.textContent);
+        return claves.every((clave) => datos.includes(clave));
+      });
+      const visibles = new Set(Number.isFinite(porPagina) ? coinciden.slice(pagina * porPagina, (pagina + 1) * porPagina) : coinciden);
       observer.disconnect();
       for (const fila of ordenadas) {
-        const datos = textoBusqueda(fila.textContent);
-        fila.hidden = !claves.every((clave) => datos.includes(clave));
-        if (!fila.hidden) visibles += 1;
+        fila.hidden = !visibles.has(fila);
         cuerpo.append(fila);
       }
       observer.observe(cuerpo, { childList: true });
-      informacion.textContent = !termino ? "" : visibles ? visibles + " de " + filas.length + " filas" : "Sin coincidencias. Ajusta la búsqueda o cambia de página.";
+      informacion.textContent = !termino ? "" : coinciden.length ? coinciden.length + " de " + filas.length + " filas" : "Sin coincidencias. Ajusta la búsqueda o cambia de página.";
+      const total = Math.ceil(coinciden.length / porPagina);
+      paginas.hidden = total < 2;
+      anterior.disabled = pagina === 0;
+      siguiente.disabled = pagina + 1 >= total;
+      estadoPagina.textContent = total > 1 ? "Página " + (pagina + 1) + " de " + total + " · filas cargadas" : "";
       aviso.hidden = !filas.length || region.scrollWidth <= region.clientWidth;
     }
-    busqueda.addEventListener("input", aplicar);
-    orden.addEventListener("change", aplicar);
+    const reiniciarPagina = () => { pagina = 0; aplicar(); };
+    busqueda.addEventListener("input", reiniciarPagina);
+    orden.addEventListener("change", reiniciarPagina);
+    anterior.addEventListener("click", () => { pagina -= 1; aplicar(); });
+    siguiente.addEventListener("click", () => { pagina += 1; aplicar(); });
     new ResizeObserver(() => { aviso.hidden = !filas.length || region.scrollWidth <= region.clientWidth; }).observe(region);
     aplicar();
     reinicios.push(() => { busqueda.value = orden.value = ""; });

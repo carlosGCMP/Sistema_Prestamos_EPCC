@@ -6,7 +6,7 @@ import { crearReservas } from "./reservas.js?v=17";
 import { crearSanciones } from "./sanciones.js?v=17";
 import { crearSolicitud } from "./solicitud-reserva.js?v=17";
 import { nombresRoles, mostrarAviso } from "./interfaz.js?v=17";
-import { prepararTablas } from "./tablas.js?v=17";
+import { prepararTablas } from "./tablas.js?v=18";
 import { crearUsuarios } from "./usuarios.js?v=17";
 
 const claveToken = "epcc_access_token";
