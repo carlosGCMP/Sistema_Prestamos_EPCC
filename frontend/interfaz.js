@@ -26,7 +26,11 @@ const etiquetasEstado = {
   PRESTADA: "Prestada",
   MANTENIMIENTO: "Mantenimiento",
   BAJA: "Baja",
-  PENDIENTE: "Pendiente",
+  PENDIENTE: "Solicitada",
+  ACTIVO: "Prestado",
+  APELADA: "Apelada",
+  ANULADA: "Anulada",
+  CUMPLIDA: "Cumplida",
   CONFIRMADA: "Confirmada",
   RECHAZADA: "Rechazada",
   CANCELADA: "Cancelada",
@@ -43,6 +47,14 @@ const clasesEstado = {
   CONFIRMADA: "confirmed",
   PENDIENTE: "pending",
   ACTIVA: "active",
+  ACTIVO: "loaned",
+  APELADA: "pending",
+  ANULADA: "cancelled",
+  CUMPLIDA: "returned",
+  POR_INICIAR: "confirmed",
+  EN_CURSO: "confirmed",
+  SIN_REVISION: "overdue",
+  SIN_ENTREGA: "overdue",
   INACTIVA: "inactive",
   PRESTADA: "loaned",
   BAJA: "retired",
@@ -130,8 +142,16 @@ export function llenarSelector(selector, opciones, rotulo, indicacion) {
 
 export function mostrarFechaLima(valor) {
   if (!valor) return "—";
+  const soloFecha = /^\d{4}-\d{2}-\d{2}$/.test(valor);
+  if (soloFecha) return valor.split("-").reverse().join("/");
   const fecha = new Date(valor);
-  return Number.isNaN(fecha.valueOf()) ? valor : new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Lima" }).format(fecha);
+  if (Number.isNaN(fecha.valueOf())) return "—";
+  const partes = new Intl.DateTimeFormat("es-PE", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+    hourCycle: "h23", timeZone: "America/Lima",
+  }).formatToParts(fecha);
+  const datos = Object.fromEntries(partes.map(({ type, value }) => [type, value]));
+  return datos.day + "/" + datos.month + "/" + datos.year + " " + datos.hour + ":" + datos.minute;
 }
 
 export function textoRecortado(datos, clave) {

@@ -6,6 +6,7 @@ import { crearReservas } from "./reservas.js?v=16";
 import { crearSanciones } from "./sanciones.js?v=16";
 import { crearSolicitud } from "./solicitud-reserva.js?v=16";
 import { nombresRoles, mostrarAviso } from "./interfaz.js?v=16";
+import { prepararTablas } from "./tablas.js?v=16";
 import { crearUsuarios } from "./usuarios.js?v=16";
 
 const claveToken = "epcc_access_token";
@@ -18,6 +19,7 @@ const separadorRuta = document.querySelector("#breadcrumb-separator");
 const rutaActual = document.querySelector("#breadcrumb-current");
 let cuentaEnSesion = null;
 let versionCarga = 0;
+const limpiarTablas = prepararTablas();
 
 function esAdministrador() {
   return cuentaEnSesion?.is_admin === true;
@@ -102,6 +104,7 @@ function mostrarIngreso(error = "") {
   mensaje.textContent = error;
   mensaje.hidden = !error;
   document.querySelectorAll("tbody").forEach((cuerpo) => cuerpo.replaceChildren());
+  limpiarTablas();
   prestamos.limpiar();
   usuarios.limpiar();
   inventario.limpiar();

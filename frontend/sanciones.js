@@ -1,4 +1,4 @@
-import { botonAccion, llenarSelector, agregarCelda, mostrarAviso, crearPaginacion } from "./interfaz.js?v=16";
+import { mostrarEstado, botonAccion, llenarSelector, agregarCelda, mostrarAviso, crearPaginacion } from "./interfaz.js?v=16";
 
 export function crearSanciones({ solicitarApi, esAdministrador, enviarFormularioJson }) {
   const alta = document.querySelector("#sanction-form");
@@ -44,9 +44,10 @@ export function crearSanciones({ solicitarApi, esAdministrador, enviarFormulario
       const motivo = [registro.motivo, registro.apelacion && `Apelación: ${registro.apelacion}`,
         registro.cumplimiento && `Cumplimiento: ${registro.cumplimiento}`,
         registro.decision && `Última decisión: ${registro.decision}`].filter(Boolean).join(" · ");
-      for (const valor of [registro.persona, registro.objeto, tipos[registro.tipo] || registro.tipo, registro.estado, motivo]) {
+      for (const valor of [registro.persona, registro.objeto, tipos[registro.tipo] || registro.tipo, "", motivo]) {
         agregarCelda(fila, valor);
       }
+      mostrarEstado(fila.cells[3], registro.estado);
       const acciones = agregarCelda(fila, "");
       if (registro.puede_resolver && ["ACTIVA", "APELADA"].includes(registro.estado)) {
         acciones.append(botonAccion("Resolver", () => abrir(registro, false)));

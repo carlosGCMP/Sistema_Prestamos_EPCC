@@ -1,4 +1,4 @@
-import { leerAccesorios } from "./formularios.js?v=16";
+import { mostrarFechaLima, leerAccesorios } from "./formularios.js?v=16";
 import {
   agregarCelda, botonAccion, llenarSelector, mostrarAviso, mostrarEstado, textoRecortado,
 } from "./interfaz.js?v=16";
@@ -58,7 +58,7 @@ export function crearInventario({ solicitarApi, enviarFormularioJson, esAdminist
       mostrarEstado(agregarCelda(fila, ""), ejemplar.state);
       if (esAdministrador()) {
         agregarCelda(fila, ejemplar.serial_number);
-        agregarCelda(fila, ejemplar.acquisition_date);
+        agregarCelda(fila, mostrarFechaLima(ejemplar.acquisition_date));
       }
       if (esAdministrador() || puedeSolicitar()) {
         const acciones = agregarCelda(fila, "");

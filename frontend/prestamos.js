@@ -1,4 +1,4 @@
-import { leerAccesorios } from "./formularios.js?v=16";
+import { mostrarEstado, leerAccesorios } from "./formularios.js?v=16";
 import {
   agregarFila, botonSeguro as boton, cantidadTexto, mostrarFechaLima, fechaLima, fechaLocal, llenarSelector, agregarCelda,
   mostrarDetalle, mostrarAviso,
@@ -136,13 +136,13 @@ export function crearPrestamos({ solicitarApi, enviarFormularioJson, esAdministr
     siguientePrestamos.disabled = pagina === paginas;
     const cuerpo = document.querySelector("#loans-table");
     cuerpo.replaceChildren();
-    const nombres = { ACTIVO: "En préstamo", VENCIDO: "Vencido", DEVUELTO: "Devuelto", CERRADO_POR_PERDIDA: "Cerrado por pérdida" };
     for (const prestamo of resultado.loans) {
       const valores = [prestamo.unit_code];
       if (esAdministrador()) valores.push(prestamo.applicant_name, prestamo.administrator_name);
-      valores.push(mostrarFechaLima(prestamo.starts_at), mostrarFechaLima(prestamo.due_at), nombres[prestamo.state] || prestamo.state);
+      valores.push(mostrarFechaLima(prestamo.starts_at), mostrarFechaLima(prestamo.due_at), "");
       if (esAdministrador()) valores.push(`${prestamo.late_minutes} min`);
       const elemento = agregarFila(cuerpo, valores);
+      mostrarEstado(elemento.cells[esAdministrador() ? 5 : 3], prestamo.state);
       const acciones = agregarCelda(elemento, "");
       if (esAdministrador() && ["ACTIVO", "VENCIDO"].includes(prestamo.state)) {
         acciones.append(boton("Devolver", () => abrirDevolucion(prestamo)));
