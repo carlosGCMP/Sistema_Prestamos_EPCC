@@ -15,3 +15,27 @@ Base revisada: `97532d4`. Se arrancó FastAPI con PostgreSQL y se recorrieron la
 ## Decisiones de alcance
 
 La rama actual expone seis módulos. Las pantallas de Políticas y Vinculación Académica fueron retiradas previamente. La auditoría se aplica al alcance de esta rama. Se mantienen los filtros y límites del servidor. Las herramientas nuevas actúan sobre las filas cargadas, con alcance visible al usuario. El modo oscuro se deja fuera de este incremento.
+
+## Mejoras aplicadas
+
+- **Navegación.** Ruta de navegación, foco al cambiar de vista, salto al contenido
+  y acciones principales por rol. La cabecera móvil separa la identidad del
+  usuario y el botón de salida, y el menú ocupa varias filas.
+- **Tablas.** Búsqueda acotada a los resultados cargados, orden y paginación local
+  para Usuarios e Inventario. Las demás bandejas mantienen su paginación
+  del servidor. Las regiones desplazables tienen nombre, foco y aviso visual.
+- **Formularios.** Mensajes junto al campo en español, foco en el primer error,
+  estados de procesamiento y confirmación de baja. Se conservan los diálogos de
+  rechazo y desactivación. Los controles se bloquean mientras esperan respuesta.
+- **Estados y estilo.** Tokens compartidos, etiquetas con texto y color y fechas
+  numéricas en Lima. Las combinaciones revisadas de texto, fondo y etiquetas
+  tuvieron contrastes entre 4.99:1 y 17.03:1.
+- **Errores.** Página 404 y avisos accesibles para recursos ausentes, acceso
+  denegado y sesión expirada. El servidor conserva su respuesta original.
+
+Los filtros, el orden y la paginación locales se limitan a las filas que
+regresan del servidor. Ese alcance se indica en la interfaz. Las tablas anchas
+pueden desplazarse dentro de su región en pantallas pequeñas. Queda pendiente
+una auditoría con lector de pantalla y pruebas visuales en otros navegadores.
+La revisión de estos puntos está en la
+[lista de evaluación](checklist-evaluacion.md).
