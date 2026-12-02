@@ -78,19 +78,20 @@ no implican que todos esos módulos estén expuestos por HTTP.
   administrativo; no sustituye su rol personal. Los estudiantes no pueden recibirla.
 - Registrar una ficha crea también su `bien` y los nombres de sus características.
 - Registrar una unidad crea su primera entrada en `ubicacion_del_bien`.
-- La API y sus formularios incluyen usuarios, inventario, reservas, políticas,
-  préstamos, vinculación académica manual, reportes y sanciones. Los módulos reutilizan
+- La API y sus formularios incluyen usuarios, inventario, reservas, préstamos,
+  reportes y sanciones. Los módulos reutilizan
   las tablas actuales.
-- Publicar una política guarda `politicas_del_prestamo`, `reglas_del_prestamo` y
-  `version_de_la_politica` en la misma transacción. Confirmar conserva la versión
+- El flujo de reserva lee `politicas_del_prestamo`, `reglas_del_prestamo` y
+  `version_de_la_politica` para aplicar restricciones vigentes o programadas. Confirmar conserva la versión
   aprobada en auditoría; entregar la copia también en el préstamo.
 - Entregar registra aprobación, préstamo, acta de entrega y bienes físicos, y marca
   la reserva como atendida y la unidad como prestada. Devolver registra el acta,
   cierra el préstamo y actualiza la unidad.
-- Los períodos, información académica y matrículas se registran manualmente; no
-  habilitan conexión institucional ni bloqueos académicos automáticos.
+- Se conservan las tablas y filas históricas de períodos, información académica
+  y matrículas. El perfil estudiantil de Usuarios sigue usando CUI, programa y
+  semestre de avance.
 - Sanciones vincula un préstamo a una advertencia o un bloqueo y tiene un flujo de
-  apelación y resolución. Consulta el [alcance operativo de ocho módulos](22-funcionamiento-completo.md)
+  apelación y resolución. Consulta el [alcance operativo](22-funcionamiento-completo.md)
   y la [guía de políticas](13-politicas-y-guia-de-uso.md).
 
 ## Verlo en pgAdmin 4

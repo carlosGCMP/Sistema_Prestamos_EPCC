@@ -20,6 +20,7 @@ from app.application.esquemas import (
     Identificador,
     TipoBienSalida,
     TurnoReserva,
+    UnidadDisponibleSalida,
     UnidadPublicaSalida,
     UnidadSalida,
 )
@@ -174,7 +175,7 @@ def registrar_bien(
 
 @router.get(
     "/inventory/availability",
-    response_model=list[UnidadPublicaSalida],
+    response_model=list[UnidadDisponibleSalida],
     tags=["inventario"],
     operation_id="availability_inventory_availability_get",
 )
@@ -185,7 +186,7 @@ def consultar_disponibilidad(
     sesion: SesionPeticion,
     search: str | None = Query(default=None, max_length=100),
     item_card_id: Identificador | None = None,
-) -> list[UnidadFisica]:
+) -> list[UnidadDisponibleSalida]:
     return catalogo.disponibles(sesion, actor, starts_at, ends_at, search, item_card_id)
 
 

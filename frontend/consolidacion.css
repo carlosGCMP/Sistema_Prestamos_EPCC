@@ -4,7 +4,7 @@
 .edit-dialog::backdrop { background: rgb(17 44 36 / .55); }
 .edit-dialog .compact-form { margin-bottom: 1rem; }
 details > summary { cursor: pointer; font-weight: 600; margin-bottom: .65rem; }
-#tracking-status, #availability-status, #availability-policy, #policy-result { margin: .5rem 0; }
+#tracking-status, #availability-status, #availability-limits { margin: .5rem 0; }
 #reservation-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #reservation-form .wide-field { grid-column: 1 / -1; }
 #reservation-form p:empty { display: none; }

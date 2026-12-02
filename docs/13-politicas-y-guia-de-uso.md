@@ -1,9 +1,9 @@
-# Políticas y guía de uso
+# Reglas de reserva y guía de uso
 
 Este documento explica las reglas que aplica la plataforma. Son las reglas acordadas
 para este proyecto; no se presentan como un reglamento oficial de la UNSA.
 
-## Las siete políticas
+## Las siete reglas
 
 ### 1. Quién puede solicitar
 
@@ -41,9 +41,8 @@ La entrega, el vencimiento indicado al entregar y la devolución se validan
 con el mismo horario. La consulta, solicitud anticipada y cancelación por web
 están disponibles fuera del horario. El sistema no tiene un calendario de feriados.
 
-El administrador puede publicar un límite menor para un tipo de bien, pero no
-puede superar los topes de 3 y 7 días ni el máximo de 2 bienes. La reserva debe
-empezar en el futuro y su final debe ser posterior al inicio.
+Una regla previamente guardada puede reducir esos límites o impedir la reserva.
+La reserva debe empezar en el futuro y su final debe ser posterior al inicio.
 
 Entregar el bien más tarde **no reinicia el plazo**: el préstamo debe terminar como
 máximo al finalizar la reserva confirmada. No se admiten entregas antes de su inicio.
@@ -78,27 +77,21 @@ Un administrador puede cancelarlas indicando siempre un motivo, incluso si el
 horario ya comenzó. Una reserva atendida no se cancela: el bien se devuelve desde
 el módulo de préstamos.
 
-## Cómo se configuran y conservan las políticas
+## Cómo se aplican y conservan las reglas
 
-- Al crear un tipo de bien se preparan políticas iniciales para estudiante y docente.
-- Al iniciar una instalación existente se añaden solo las que nunca se publicaron.
-  No se reemplazan las decisiones del administrador ni se reactivan políticas vencidas.
-- En **Políticas** se eligen tipo de bien, rol, permiso, cantidad y días. El nombre se
-  genera a partir del tipo y el rol. Se puede personalizar o programar la vigencia.
-- Cada cambio se publica como **una versión nueva**, conservando el historial.
-- Si una política antigua aún toma su permiso de la regla compartida, al publicar
-  se registra primero ese permiso en su historial. Así la versión anterior conserva
-  el permiso que tenía hasta el fin de su vigencia.
-- Se utiliza la versión vigente para la fecha de inicio solicitada. Programar una
-  versión futura no desactiva la anterior antes de tiempo.
+- Al crear un tipo de bien se preparan reglas iniciales para estudiante y docente.
+- El arranque añade las reglas iniciales solo si no existe ninguna versión para
+  ese rol y tipo. Las restricciones vencidas no se reactivan.
+- Se utiliza la versión que esté vigente al inicio solicitado. Las reglas ya
+  programadas se aplican desde su fecha de vigencia.
 - Las reservas se validan al solicitar y otra vez al confirmar. Si una solicitud
   pendiente deja de cumplir las reglas, el administrador recibe una explicación.
 - Una reserva ya confirmada conserva en su auditoría la versión aprobada. El préstamo
   conserva esa misma información; un cambio posterior no modifica sus condiciones.
 - Las reservas antiguas sin versión registrada se validan al entregar el bien.
 
-No se borra el historial. Si no hay una política vigente, se muestra un mensaje
-para que el administrador publique una; no se inventa una regla en silencio.
+Si no hay una regla vigente, la solicitud devuelve un error. La aplicación no
+ofrece pantallas ni rutas para editar o publicar versiones.
 
 ## Uso de cada módulo
 
@@ -118,7 +111,7 @@ existe, aunque cambien las mayúsculas o los espacios al principio o al final.
 ### Reservas
 
 1. El solicitante elige un intervalo y busca unidades disponibles por nombre o código.
-2. Selecciona una unidad, revisa la regla aplicable y escribe el uso previsto. El sistema
+2. Selecciona una unidad, revisa los límites del horario y escribe el uso previsto. El sistema
    valida el intervalo y crea una solicitud pendiente.
 3. Un administrador confirma o rechaza.
 4. Al confirmar se crea también el registro de reserva y se guarda la política usada.
@@ -140,15 +133,6 @@ para relacionar los registros, sin añadir columnas a la base.
 Cada solicitante ve solamente sus préstamos; el administrador ve todos. Un préstamo
 fuera de plazo aparece como **vencido**, pero no genera multas automáticas. La hora
 de devolución no puede ser futura ni anterior a la entrega. No se permite devolver dos veces.
-
-### Vinculación académica
-
-El administrador selecciona estudiante y período, y registra la matrícula o actualiza
-la situación académica. El mismo estudiante y período admiten una sola matrícula.
-El historial muestra las matrículas y la última situación registrada. Promedio y
-créditos permanecen en los registros existentes cuando se actualiza la situación.
-La matrícula y la situación son datos administrativos. La elegibilidad de las
-reservas sigue dependiendo de las políticas del sistema.
 
 ### Sanciones
 
@@ -175,8 +159,10 @@ errores, fechas UTC y auditoría en `comun.py`. Las rutas se reúnen en
 `app/api/rutas.py`, y `frontend/aplicacion.js` coordina las pantallas.
 
 Se reutilizan las 45 tablas existentes, sin migraciones ni cambios en los SQL originales
-o en `app/conexion_python_base_datos.py`. Las políticas y reglas se escriben juntas;
-la versión aplicada queda registrada en la auditoría y en el préstamo.
+o en `app/conexion_python_base_datos.py`. `app/application/reglas_reserva.py`
+centraliza las validaciones; la versión aplicada queda registrada en la auditoría
+y en el préstamo. El formulario muestra los límites efectivos devueltos por
+`GET /inventory/availability` en `reservation_limits`.
 
 La tabla de aprobación resume fechas por días con final exclusivo para cumplir su
 restricción de fechas. Las horas exactas y los límites efectivos siempre se guardan

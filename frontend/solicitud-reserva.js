@@ -1,10 +1,10 @@
-import { fechaLima, llenarSelector, mostrarAviso } from "./interfaz.js?v=8";
+import { cantidadTexto, fechaLima, llenarSelector, mostrarAviso } from "./interfaz.js?v=8";
 
 export function crearSolicitud({ solicitarApi, actualizarListado }) {
   const formulario = document.querySelector("#reservation-form");
   const campos = formulario.elements;
   const estado = document.querySelector("#availability-status");
-  const politica = document.querySelector("#availability-policy");
+  const limites = document.querySelector("#availability-limits");
   const ayudaHorario = document.querySelector("#reservation-timing-help");
   const enviar = formulario.querySelector('[type="submit"]');
   const duracionPersonalizada = document.querySelector("#reservation-custom-duration");
@@ -75,23 +75,10 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
 
   function limpiarEjemplares() {
     intervalo = null;
+    limites.textContent = "";
     llenarSelector(campos.unit_id, [], () => "", "Elige un horario primero");
     campos.unit_id.closest("label").hidden = true;
     actualizarEnvio();
-  }
-
-  async function mostrarPolitica(bien, inicio, version) {
-    const consulta = new URLSearchParams({ item_type_id: bien.item_type_id });
-    if (inicio) consulta.set("starts_at", inicio);
-    try {
-      const regla = await solicitarApi(`/policies/applicable?${consulta}`);
-      if (version !== revision) return;
-      politica.textContent = regla.permitted
-        ? `Para este bien, hasta ${regla.max_duration} días y ${regla.max_units} ejemplares simultáneos.`
-        : "La política aplicable a tu rol no permite solicitar este bien.";
-    } catch (error) {
-      if (version === revision) politica.textContent = error.message;
-    }
   }
 
   async function buscarEjemplares(bien, horario, version) {
@@ -101,6 +88,12 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
     });
     const unidades = await solicitarApi(`/inventory/availability?${consulta}`);
     if (version !== revision) return;
+    const regla = unidades[0]?.reservation_limits;
+    if (regla) {
+      const dias = cantidadTexto(regla.max_days, "día corrido", "días corridos");
+      const cupo = cantidadTexto(regla.max_units, "ejemplar simultáneo", "ejemplares simultáneos");
+      limites.textContent = `Para este tipo de bien: hasta ${dias} y ${cupo}.`;
+    }
     const etiqueta = (unidad) => `${unidad.inventory_code} · ${unidad.location}`;
     llenarSelector(campos.unit_id, unidades, etiqueta,
       unidades.length ? "Selecciona un ejemplar" : "Sin ejemplares disponibles");
@@ -125,12 +118,10 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
     horarios = [];
     llenarSelector(campos.slot, [], () => "", "Elige el día y la duración");
     estado.textContent = "";
-    politica.textContent = "";
     const bien = bienActual();
     if (!bien) return;
     const mismoDia = campos.mode.value === "day";
-    const inicio = mismoDia ? campos.day.value && `${campos.day.value}T09:00` : campos.starts_at.value;
-    mostrarPolitica(bien, inicio ? fechaLima(inicio).toISOString() : null, version);
+    const inicio = campos.starts_at.value;
     try {
       if (mismoDia) {
         if (!campos.day.value) return;
@@ -168,7 +159,6 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
     const bien = bienActual();
     const horario = horarios.find((opcion) => opcion.id === campos.slot.value);
     if (!bien || !horario) return;
-    mostrarPolitica(bien, horario.starts_at, version);
     try { await buscarEjemplares(bien, horario, version); }
     catch (error) { if (version === revision) estado.textContent = error.message; }
   });

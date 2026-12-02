@@ -14,7 +14,7 @@ from app.application.esquemas import (
     ReservaSalida,
     SolicitudReserva,
 )
-from app.application.politicas import politica_anticipacion
+from app.application.reglas_reserva import politica_anticipacion
 from app.application.reservas import cancelar_reserva, decidir_reserva, solicitar_reserva
 from app.core.reglas import MINUTOS_MINIMOS_RESERVA
 from app.core.seguridad import ActorAdministrador, ActorAutenticado, SesionPeticion

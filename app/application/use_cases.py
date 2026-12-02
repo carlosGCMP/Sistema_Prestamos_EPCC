@@ -30,9 +30,9 @@ from app.application.basic_use_cases import (
 from app.application.basic_use_cases import (
     new_unit as new_unit,
 )
-from app.application.politicas import asegurar_sin_cruces
 from app.application.prestamos import devolver as return_loan
 from app.application.prestamos import entregar as create_loan
+from app.application.reglas_reserva import asegurar_sin_cruces
 
 __all__ = [
     "UseCaseError",

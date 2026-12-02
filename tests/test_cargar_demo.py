@@ -38,6 +38,7 @@ from app.infrastructure.modelos import (
     EstadoUnidad,
     EventoAuditoria,
     InformacionAcademica,
+    PerfilEstudiante,
     Persona,
     PoliticaPrestamo,
     Prestamo,
@@ -138,9 +139,9 @@ def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engin
             EntregaDelPrestamo: 2,
             RegistroBienesFisicosPrestamo: 2,
             DevolucionDelPrestamo: 1,
-            SemestreAcademico: 1,
-            InformacionAcademica: 2,
-            MatriculaRealizada: 2,
+            SemestreAcademico: 0,
+            InformacionAcademica: 0,
+            MatriculaRealizada: 0,
         }
         for modelo, cantidad in cantidades.items():
             assert sesion.scalar(select(func.count()).select_from(modelo)) == cantidad
@@ -355,8 +356,13 @@ def test_datos_utilizables_desde_la_api(
         estudiante = tokens["demo_estudiante1"]
         assert len(client.get("/loans", headers=admin).json()) == 2
         assert len(client.get("/loans", headers=estudiante).json()) == 1
-        assert len(client.get("/academic/enrollments", headers=admin).json()) == 2
-        assert client.get("/academic/enrollments", headers=estudiante).status_code == 403
+        perfil = client.get("/me", headers=estudiante).json()
+        assert perfil["cui"] == "DEMO-CUI-2"
+        with fabrica() as sesion:
+            estudiante_demo = sesion.get(PerfilEstudiante, int(perfil["applicant_id"]))
+            assert estudiante_demo is not None
+            assert estudiante_demo.programa == "Ciencia de la Computación"
+            assert estudiante_demo.semestre == 5
         unidades = client.get("/inventory/units", headers=admin).json()
         unidad = next(u for u in unidades if u["inventory_code"] == "DEMO-LAP-002")
         reservas = client.get("/reservations", headers=admin).json()

@@ -15,7 +15,7 @@ from app.application.comun import (
     validar_horario_laboral,
 )
 from app.application.esquemas import AltaPrestamo, PrestamoSalida, RegistroDevolucion
-from app.application.politicas import validar_reserva
+from app.application.reglas_reserva import validar_reserva
 from app.infrastructure.modelos import (
     Administrador,
     Cuenta,

@@ -9,9 +9,8 @@ Cliente HTTP ── JSON ── FastAPI
                           ├── Usuarios
                           ├── Catálogo e inventario
                           ├── Reservas
-                          ├── Políticas de préstamo
                           ├── Préstamos
-                          └── Vinculación académica
+                          └── Reportes y sanciones
                                │
                          Casos de uso
                                │
@@ -58,4 +57,4 @@ Las capas internas no deben depender de FastAPI. Las rutas delegan reglas a caso
 - Al confirmar una reserva, bloquear la unidad y volver a comprobar estado y solapamientos en la misma transacción.
 - La auditoría de la operación se confirma junto con el cambio principal.
 
-El ORM y el esquema heredado aún contienen entidades de módulos futuros (garantías, incidencias, sanciones, prórrogas). No se presentan como funcionalidad activa: las rutas actuales abarcan usuarios, catálogo/inventario, reservas, políticas, préstamos y vinculación académica manual.
+Las rutas actuales abarcan usuarios, catálogo e inventario, reservas, préstamos, reportes y sanciones. El ORM conserva también las tablas que no tienen rutas, como las de matrícula, garantías, incidencias y prórrogas. Las reglas de préstamo almacenadas se leen internamente durante el flujo de reservas.

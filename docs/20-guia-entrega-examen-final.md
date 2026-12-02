@@ -24,13 +24,13 @@ La demo arrancó con PostgreSQL en el puerto 8002 y respondieron las consultas d
 
 | Requisito | Estado verificado | Evidencia para presentar |
 | --- | --- | --- |
-| Todos los módulos completos | El alcance confirmado comprende los ocho módulos operativos. | Ensayar cada recorrido desde la interfaz y mostrar sus validaciones. |
+| Todos los módulos completos | El [alcance vigente](22-funcionamiento-completo.md) comprende seis módulos operativos. | Ensayar cada recorrido desde la interfaz y mostrar sus validaciones. |
 | Todos los alumnos de la clase registrados | Se verificaron 49 de 49 alumnos por nombre y apellidos, todos con cuenta activa. Hay dos alumnos ficticios adicionales. | Presentar el conteo agregado. Los CUI, códigos, documentos y correos de los 49 alumnos son de prueba. |
 | Por lo menos 5 docentes y 2 administrativos | Hay 5 docentes y 2 administrativos ficticios. Uno tiene atribución de administrador. | Mostrar el conteo por rol y distinguir el rol administrativo del permiso para operar. Verificar las cuentas de la base que se vaya a presentar. |
 | Al menos 20 artículos | Hay 20 fichas, 20 unidades físicas y 15 disponibles en la demo. | Mostrar el total en Reportes y algunos ejemplares identificados por código en Inventario. |
 | 5 artículos prestados | Hay 5 unidades en estado **Prestada**, ligadas a 5 préstamos abiertos. En la demo actual los cinco figuran vencidos. | Mostrar Inventario y Préstamos. Si la rúbrica pide préstamos dentro de plazo, preparar y verificar los cinco justo antes del examen. |
 | Todos los integrantes conocen el sistema | El ensayo individual queda pendiente de registro. | Cada integrante realiza el circuito, explica las reglas y ubica los módulos en el código. Anotar nombre, fecha y resultado. |
-| Informe del sistema | El PDF de entrega identifica el commit empacado y presenta el alcance de ocho módulos. | Mostrar el modelo de datos por dominio, la arquitectura y la evidencia de la base que se presentará. |
+| Informe del sistema | El PDF de la entrega anterior identifica su commit y describe el alcance de esa versión. | Mostrar el modelo de datos por dominio, la arquitectura y la evidencia de la versión presentada. |
 | Actividades de cada integrante | Existe un PDF basado en commits de referencia. Requiere validar el listado y las tareas fuera de Git. | Cada integrante confirma su nombre, contribuciones, evidencia y período. Incluir un commit, archivo o artefacto de respaldo por actividad cuando exista. |
 
 ## Preparar la base y ensayar
@@ -40,7 +40,7 @@ La demo arrancó con PostgreSQL en el puerto 8002 y respondieron las consultas d
 3. Confirmar en la misma base los roles, las unidades y los préstamos. El vencimiento aumenta el atraso y conserva la unidad como prestada hasta su devolución. Si se requieren cinco préstamos sin vencer, hacer el ensayo en jornada y validar la columna de vencimiento antes de presentar.
 4. Ensayar un caso con un bien disponible. Entrar como estudiante, buscar por código e intervalo, revisar la política y solicitar. Entrar como administrador y confirmar antes del inicio. Durante el turno, registrar la entrega y la devolución. Verificar la unidad y su historial en Reportes. Usar un ejemplar distinto de los cinco reservados para mostrar el requisito.
 5. Ensayar un caso alternativo. Mostrar un cruce, un horario inhábil o una devolución inválida y explicar por qué se rechaza. En una solicitud que llega al inicio sin aprobación, mostrar la fase **Vencida sin revisión**. Mostrar cómo el titular puede pedir otro horario y cómo el administrador puede rechazar con motivo.
-6. Completar el recorrido de los demás módulos. Buscar una cuenta, mostrar una política por rol y tipo, consultar una matrícula, explicar una sanción y su apelación, y localizar el historial de una unidad. Cada persona del grupo debe poder repetirlo.
+6. Completar el recorrido de los demás módulos. Buscar una cuenta, explicar una sanción y su apelación, y localizar el historial de una unidad. Cada persona del grupo debe poder repetirlo.
 
 Para preparar los turnos, considera el horario de lunes a viernes, de 09:00 a 18:00, hora de Lima, y el inicio y fin de cada reserva. Para el detalle del circuito y las reglas, consulta el [modelo, políticas y arquitectura](18-evaluacion-entrega.md).
 

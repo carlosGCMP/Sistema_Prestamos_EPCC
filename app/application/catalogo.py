@@ -21,9 +21,12 @@ from app.application.esquemas import (
     AltaFichaBien,
     AltaUnidad,
     CambioEstadoUnidad,
+    LimitesReserva,
     TurnoReserva,
+    UnidadDisponibleSalida,
+    UnidadPublicaSalida,
 )
-from app.application.politicas import (
+from app.application.reglas_reserva import (
     asegurar_unidad_sin_prestamo,
     politica_anticipacion,
     validar_acceso,
@@ -237,16 +240,19 @@ def _unidades_reservables(
     inicio: datetime,
     fin: datetime,
     impedimentos: set[tuple[int, str]],
-) -> Iterator[UnidadFisica]:
+) -> Iterator[tuple[UnidadFisica, LimitesReserva]]:
     for unidad in unidades:
         try:
-            validar_reserva(sesion, actor, unidad, inicio, fin)
+            regla = validar_reserva(sesion, actor, unidad, inicio, fin)
         except ErrorCasoUso as error:
             if error.status_code >= 500:
                 raise
             impedimentos.add((error.status_code, error.detail))
             continue
-        yield unidad
+        yield (
+            unidad,
+            LimitesReserva(maximo_unidades=regla["max_units"], maximo_dias=regla["max_duration"]),
+        )
 
 
 def _explicar_impedimento(impedimentos: set[tuple[int, str]]) -> None:
@@ -262,14 +268,20 @@ def disponibles(
     fin: datetime,
     texto: str | None,
     ficha_id: int | None = None,
-) -> list[UnidadFisica]:
+) -> list[UnidadDisponibleSalida]:
     _validar_busqueda(sesion, actor)
     inicio, fin = validar_intervalo_solicitud(actor.rol, inicio, fin, ahora())
     unidades = _unidades_candidatas(sesion, texto, ficha_id)
     resultado = []
     impedimentos: set[tuple[int, str]] = set()
-    for unidad in _unidades_reservables(sesion, actor, unidades, inicio, fin, impedimentos):
-        resultado.append(unidad)
+    for unidad, limites in _unidades_reservables(
+        sesion, actor, unidades, inicio, fin, impedimentos
+    ):
+        resultado.append(
+            UnidadDisponibleSalida(
+                **UnidadPublicaSalida.model_validate(unidad).model_dump(), limites_reserva=limites
+            )
+        )
         if len(resultado) == 100:
             break
     if ficha_id is not None and not resultado:

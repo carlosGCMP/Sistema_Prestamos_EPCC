@@ -12,14 +12,12 @@ La consolidación toma como base `feat/union_01` en `de4c820`. Se mantienen Pyth
 | --- | --- | --- |
 | Usuarios y acceso | Alta, inicio de sesión, búsqueda, edición, cambio de rol y desactivación. Sesiones revocadas al cambiar el rol y protección del último administrador activo. | [API](../app/api/usuarios.py) · [Usuarios](../app/application/usuarios.py) |
 | Catálogo e inventario | Tipo y categoría. Alta conjunta de ficha y unidad con nombre, código, categoría y ubicación. Búsqueda por nombre o código, disponibilidad y cambios de estado con motivo. | [Catálogo](../app/application/catalogo.py) · [Formulario](../frontend/inventario.js) |
-| Reservas | Buscar por intervalo, solicitar, confirmar, rechazar y cancelar. Estado operativo y motivo visible. Al elegir el ejemplar se muestra su política aplicable. | [Reservas](../app/application/reservas.py) · [Formulario](../frontend/solicitud-reserva.js) |
+| Reservas | Buscar por intervalo, solicitar, confirmar, rechazar y cancelar. Estado operativo y motivo visible. Al elegir el horario se muestran sus límites efectivos. | [Reservas](../app/application/reservas.py) · [Formulario](../frontend/solicitud-reserva.js) |
 | Préstamos | Entrega desde reserva confirmada, consulta, vencimiento, devolución y actualización de la unidad. Historial propio para el solicitante y global para administración. | [Préstamos](../app/application/prestamos.py) · [Rutas](../app/api/prestamos.py) |
-| Políticas | Versiones por rol y tipo de bien, consulta por persona y fecha, publicación con vigencia opcional y conservación de la versión aprobada. | [Políticas](../app/application/politicas.py) |
-| Vinculación académica | Períodos, situación y matrícula. Una sola selección de estudiante y período. Al actualizar la situación se conservan el promedio y los créditos ya registrados. | [Académico](../app/application/academico.py) |
 | Reportes | Totales y estados para administración. Seguimiento de reservas y préstamos por persona, unidad y fechas. | [Consultas](../app/application/reportes.py) · [Interfaz](../frontend/reportes.js) |
 | Sanciones | Advertencia o bloqueo manual asociado a un préstamo, consulta, apelación y resolución con motivo. | [Rutas](../app/api/sanciones.py) · [Sanciones](../app/application/sanciones.py) |
 
-Los ocho módulos de la tabla definen el alcance del examen. Auditoría y persistencia dan soporte transversal a sus operaciones. Garantías e Incidencias se conservan como contextos del modelo histórico. El modelo de esta entrega representa el alcance operativo de la evaluación.
+Los seis módulos de la tabla definen el alcance operativo. Auditoría y persistencia dan soporte transversal a sus operaciones. Garantías e Incidencias se conservan como contextos del modelo histórico.
 
 ## Modelo y arquitectura
 
@@ -31,12 +29,11 @@ flowchart LR
     Tipo --> Categoria --> Ficha --> Unidad
     Solicitante --> Reserva
     Unidad --> Reserva
-    Politica -->|versión aprobada| Reserva
+    Reglas -->|condiciones aprobadas| Reserva
     Reserva -->|entrega| Prestamo
     Administrador --> Prestamo
     Prestamo --> Devolucion
     Prestamo --> Sancion --> Apelacion
-    Solicitante --> Matricula --> Periodo
 ```
 
 Una persona tiene una cuenta y puede aparecer como solicitante. El rol base y la atribución administrativa son distintos. La categoría relaciona el tipo de bien con su ficha. La unidad representa el ejemplar identificado por código. La reserva une solicitante, unidad e intervalo. La entrega registra el préstamo y su responsable. La devolución registra la condición final, los accesorios recibidos y el destino de la unidad.
@@ -66,7 +63,6 @@ Docker inicia PostgreSQL. La aplicación lee `DATABASE_URL`, comprueba el esquem
 | Entrega y devolución | La entrega sucede durante el intervalo de la reserva confirmada y su vencimiento queda dentro del límite aprobado. La devolución registra su condición, accesorios y destino. El cierre es único. |
 | Vigencia | Se busca la versión vigente al inicio solicitado y se guarda la versión aprobada con la confirmación. La entrega conserva dicha política. |
 | Sanción | La advertencia informa. Un bloqueo activo impide nuevas solicitudes. El titular puede apelar una vez y el bloqueo se suspende mientras se revisa. El motivo y la resolución se registran. |
-| Académico | Períodos, matrículas y situaciones son datos administrativos. La elegibilidad de una reserva usa las políticas del préstamo. |
 
 Son reglas implementadas para la evaluación. Calendario de feriados, daños, pérdidas y procedimiento de sanciones requieren validación institucional. Amplía el detalle con la [guía de políticas](13-politicas-y-guia-de-uso.md).
 
@@ -74,7 +70,7 @@ Son reglas implementadas para la evaluación. Calendario de feriados, daños, p�
 
 | Requisito | Evidencia o acción necesaria |
 | --- | --- |
-| Módulos completos | Demostrar los recorridos de los ocho módulos de la tabla. |
+| Módulos completos | Demostrar los recorridos de los seis módulos de la tabla. |
 | Todos los estudiantes de la clase | La base local de evaluación contiene 49 de 49 alumnos del padrón con cuenta activa y dos estudiantes ficticios adicionales. Los campos ausentes del Excel usan valores de prueba. |
 | Cinco docentes y dos administrativos | Verificados en PostgreSQL con la carga de evaluación. Uno de los dos administrativos tiene atribución para operar el módulo. |
 | Al menos veinte artículos | Verificadas veinte fichas y veinte unidades identificadas por código en la carga, con quince disponibles al momento de la prueba. |
@@ -114,14 +110,14 @@ WHERE p.estado IN ('ACTIVO', 'VENCIDO') AND u.estado = 'PRESTADA';
 1. Entrar como estudiante. Buscar un bien por código e intervalo, comprobar la política y solicitarlo.
 2. Entrar como administrador. Confirmar la solicitud y explicar qué sucede ante un cruce con otra solicitud.
 3. Dentro del turno aprobado, registrar entrega y devolución. Mostrar el estado del ejemplar y su historial en Reportes.
-4. Consultar el historial del solicitante, publicar una política, registrar matrícula y mostrar una sanción con su apelación.
+4. Consultar el historial del solicitante y mostrar una sanción con su apelación.
 5. Explicar el circuito formulario, ruta, caso de uso, sesión, tablas y auditoría. Identificar qué controles siguen activos ante un error.
 
 Usar la matriz de [pruebas de consolidación](17-consolidacion-implementada.md). El conjunto automatizado cubre horarios hábiles y fin de semana, cruces, doble entrega, doble devolución y protección de datos de la demo. La prueba presencial del equipo debe incluir el recorrido individual y registrar su resultado.
 
 ## Mejoras y documentación pendiente
 
-1. **Validar la aceptación funcional.** Mostrar un recorrido de cada uno de los ocho módulos del alcance acordado.
+1. **Validar la aceptación funcional.** Mostrar un recorrido de cada uno de los seis módulos.
 2. **Verificar el padrón de la base presentada.** Confirmar que conserva las 49 cuentas activas y preparar evidencia agregada. Mantener el padrón y las credenciales reales fuera del repositorio y del ZIP.
 3. **Mejorar la operación diaria.** Mostrar conflictos y solicitudes vencidas en una bandeja; ofrecer acciones sobre la fila. Permitir editar ubicación, condición y accesorios sin rehacer la ficha.
 4. **Completar la documentación de operación.** Registrar el procedimiento para administración de permisos, calendario de cierres, incidentes, respaldos y restauración. Fijar responsable y fecha de revisión.

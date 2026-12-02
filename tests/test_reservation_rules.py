@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.comun import ErrorCasoUso
-from app.application.politicas import asegurar_sin_cruces
+from app.application.reglas_reserva import asegurar_sin_cruces
 from app.infrastructure.modelos import EstadoReserva, Reserva
 
 

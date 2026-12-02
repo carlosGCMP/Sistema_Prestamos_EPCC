@@ -11,7 +11,6 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.reglas import DIAS_POR_ROL, MAXIMO_BIENES
 from app.infrastructure.modelos import (
     EstadoPersona,
     EstadoPrestamo,
@@ -19,7 +18,6 @@ from app.infrastructure.modelos import (
     EstadoUnidad,
     ModalidadUso,
     Rol,
-    UnidadTiempo,
 )
 
 
@@ -284,47 +282,13 @@ class UnidadSalida(UnidadPublicaSalida):
     custodia: Annotated[str, Field(alias="custody")]
 
 
-class AltaPolitica(EsquemaAPI):
-    model_config = ConfigDict(extra="forbid")
-    nombre: Annotated[TextoRecortado, Field(alias="name")] = Field(min_length=2, max_length=120)
-    rol: Annotated[Rol, Field(alias="role")]
-    tipo_bien_id: Annotated[Identificador, Field(alias="item_type_id")]
-    maximo_unidades: Annotated[int, Field(alias="max_units")] = Field(
-        default=MAXIMO_BIENES, ge=1, le=MAXIMO_BIENES
-    )
-    duracion_maxima: Annotated[int, Field(alias="max_duration")] = Field(ge=1, le=7)
-    unidad_duracion: Annotated[UnidadTiempo, Field(alias="duration_unit")] = UnidadTiempo.DIAS
-    permitido: Annotated[bool, Field(alias="permitted")] = True
-    vigente_desde: Annotated[datetime | None, Field(alias="valid_from")] = None
-    vigente_hasta: Annotated[datetime | None, Field(alias="valid_until")] = None
-
-    @model_validator(mode="after")
-    def validar_limites(self) -> "AltaPolitica":
-        if self.rol.value not in DIAS_POR_ROL:
-            raise ValueError("Las políticas se aplican a estudiantes o docentes")
-        if self.unidad_duracion != UnidadTiempo.DIAS:
-            raise ValueError("La duración se indica en días corridos")
-        if self.duracion_maxima > DIAS_POR_ROL[self.rol.value]:
-            raise ValueError(
-                f"El máximo para {self.rol.value.lower()} es {DIAS_POR_ROL[self.rol.value]} días"
-            )
-        return self
-
-
-class PoliticaSalida(EsquemaORM):
-    id: Identificador
-    nombre: Annotated[str, Field(alias="name")]
-    rol: Annotated[Rol | None, Field(alias="role")]
-    tipo_bien_id: Annotated[Identificador | None, Field(alias="item_type_id")]
-    version: int
+class LimitesReserva(EsquemaAPI):
     maximo_unidades: Annotated[int, Field(alias="max_units")]
-    duracion_maxima: Annotated[int, Field(alias="max_duration")]
-    unidad_duracion: Annotated[UnidadTiempo, Field(alias="duration_unit")]
-    permitido: Annotated[bool, Field(alias="permitted")]
-    vigente_desde: Annotated[datetime, Field(alias="valid_from")]
-    vigente_hasta: Annotated[datetime | None, Field(alias="valid_until")]
-    activo: Annotated[bool, Field(alias="active")]
-    situacion: Annotated[str, Field(alias="status")]
+    maximo_dias: Annotated[int, Field(alias="max_days")]
+
+
+class UnidadDisponibleSalida(UnidadPublicaSalida):
+    limites_reserva: Annotated[LimitesReserva, Field(alias="reservation_limits")]
 
 
 class TurnoReserva(EsquemaAPI):

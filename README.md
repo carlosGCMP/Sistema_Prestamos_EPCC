@@ -4,15 +4,15 @@ Sistema de préstamos de bienes de la EPCC con interfaz web y API en Python.
 
 ## Estado actual
 
-Están habilitados usuarios, catálogo e inventario, reservas, políticas, préstamos, vinculación académica, reportes y sanciones. La interfaz utiliza HTML, CSS y JavaScript nativo y consume la API desde el mismo servidor.
+Están habilitados usuarios, catálogo e inventario, reservas, préstamos, reportes y sanciones. La interfaz utiliza HTML, CSS y JavaScript nativo y consume la API desde el mismo servidor.
 
-El recorrido es **solicitar reserva → confirmar → entregar → devolver**. Se aplican siete políticas: cuentas activas, bienes disponibles, máximo inicial de **2 bienes simultáneos por persona y tipo**, duración de **3 días corridos para estudiantes y 7 para docentes**, sin cruces, aprobación administrativa sin autoconfirmación y cancelación controlada. Las políticas se publican por versiones; las reservas confirmadas y los préstamos conservan las condiciones aprobadas.
+El recorrido es **solicitar reserva → confirmar → entregar → devolver**. Se aplican las reglas de cuenta activa, disponibilidad, máximo de **2 bienes simultáneos por persona y tipo**, duración de hasta **3 días corridos para estudiantes y 7 para docentes**, prevención de cruces, aprobación administrativa sin autoconfirmación y cancelación controlada. Las restricciones vigentes o programadas en la base siguen aplicándose, y las reservas confirmadas y los préstamos conservan sus condiciones aprobadas.
 
-La vinculación académica permite registrar manualmente períodos, información académica y matrículas. Sanciones registra advertencias y bloqueos de nuevas reservas con motivo, apelación y resolución. Las condiciones de acceso y el horario, de lunes a viernes en hora de Lima, se explican en la [guía de políticas y uso](docs/13-politicas-y-guia-de-uso.md).
+El perfil estudiantil conserva CUI, programa y semestre de avance en Usuarios. Sanciones registra advertencias y bloqueos de nuevas reservas con motivo, apelación y resolución. Las condiciones de acceso y el horario, de lunes a viernes en hora de Lima, se explican en la [guía de reglas y uso](docs/13-politicas-y-guia-de-uso.md).
 
 Reportes reúne totales, estados y seguimiento de reservas y préstamos por persona o unidad. Para probar el conjunto de módulos y consultar las decisiones de esta rama, abre la [guía de consolidación](docs/17-consolidacion-implementada.md).
 
-El esquema físico utiliza las 43 tablas de los SQL originales, más `bien` y `prestamo`, con nombres y columnas en español e identificadores BIGINT. Los módulos nuevos reutilizan esas 45 tablas sin cambiar columnas. El arranque valida las tablas existentes, crea solo las faltantes y carga catálogos y políticas iniciales sin ejecutar migraciones ni borrar datos. Si ya existe una versión para un rol y tipo, no la reemplaza. Los SQL originales, la conexión protegida y las migraciones históricas se conservan intactos. Consulta las relaciones en [esquema en español](docs/12-esquema-espanol.md).
+El esquema físico utiliza las 43 tablas de los SQL originales, más `bien` y `prestamo`, con nombres y columnas en español e identificadores BIGINT. Se conservan las 45 tablas, incluidas las de historial académico y las que guardan las reglas de préstamo. El arranque valida las tablas existentes, crea solo las faltantes e inicializa catálogos y reglas por rol y tipo donde todavía no existen. No se necesita una migración para retirar las pantallas y rutas de Vinculación Académica y Políticas. Consulta las relaciones en [esquema en español](docs/12-esquema-espanol.md).
 
 ## Tecnologías
 

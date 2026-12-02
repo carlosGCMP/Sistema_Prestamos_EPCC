@@ -1,12 +1,10 @@
-import { crearAcademico } from "./academico.js?v=8";
 import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=8";
 import { crearInventario } from "./inventario.js?v=8";
-import { crearPoliticas } from "./politicas.js?v=8";
 import { crearPrestamos } from "./prestamos.js?v=9";
 import { crearReportes } from "./reportes.js?v=13";
 import { crearReservas } from "./reservas.js?v=12";
 import { crearSanciones } from "./sanciones.js?v=8";
-import { crearSolicitud } from "./solicitud-reserva.js?v=8";
+import { crearSolicitud } from "./solicitud-reserva.js?v=14";
 import { nombresRoles, mostrarAviso } from "./interfaz.js?v=8";
 import { crearUsuarios } from "./usuarios.js?v=8";
 
@@ -86,8 +84,6 @@ function mostrarIngreso(error = "") {
   mensaje.textContent = error;
   mensaje.hidden = !error;
   document.querySelectorAll("tbody").forEach((cuerpo) => cuerpo.replaceChildren());
-  academico.limpiar();
-  politicas.limpiar();
   prestamos.limpiar();
   usuarios.limpiar();
   inventario.limpiar();
@@ -172,8 +168,6 @@ async function verificarConexion() {
 
 const enviarFormularioJson = crearEnvio(solicitarApi);
 const personaActual = () => cuentaEnSesion;
-const academico = crearAcademico({ solicitarApi, enviarFormularioJson, esAdministrador });
-const politicas = crearPoliticas({ solicitarApi, enviarFormularioJson, esAdministrador, puedeSolicitar });
 const reportes = crearReportes({ solicitarApi, esAdministrador });
 const sanciones = crearSanciones({ solicitarApi, esAdministrador, enviarFormularioJson });
 const usuarios = crearUsuarios({
@@ -214,8 +208,6 @@ const vistas = {
   "reports-view": reportes.abrir,
   "sanctions-view": sanciones.cargar,
   "people-view": usuarios.cargar,
-  "academic-view": academico.cargar,
-  "policies-view": politicas.cargar,
   "reservations-view": () => Promise.all([
     reservas.cargar(), puedeSolicitar() ? solicitud.cargarBienes() : null,
   ]),
