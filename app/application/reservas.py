@@ -73,7 +73,11 @@ def decidir_reserva(
     administrador: Persona,
     confirmar: bool,
     motivo: str | None,
+    *,
+    retiro_inmediato: bool = False,
 ) -> Reserva:
+    if retiro_inmediato and not confirmar:
+        raise ErrorCasoUso(422, "El retiro inmediato requiere confirmar la reserva")
     referencia = sesion.get(Reserva, reserva_id)
     if referencia is None:
         raise ErrorCasoUso(404, "Reserva no encontrada")
@@ -100,11 +104,15 @@ def decidir_reserva(
     if not confirmar and (not motivo or not motivo.strip()):
         raise ErrorCasoUso(422, "El rechazo requiere un motivo")
 
+    detalles: dict[str, object] = {"reason": motivo}
     if confirmar:
         assert unidad is not None
         inicio, fin = reserva.inicio, reserva.fin
-        if inicio <= ahora():
+        momento = ahora()
+        if inicio <= momento:
             raise ErrorCasoUso(409, "La reserva debe confirmarse antes de su inicio")
+        if retiro_inmediato:
+            inicio, fin = momento, momento + (fin - inicio)
         assert persona is not None
         if tiene_bloqueo(sesion, reserva.solicitante_id):
             raise ErrorCasoUso(409, "El solicitante tiene un bloqueo de reservas activo")
@@ -113,6 +121,13 @@ def decidir_reserva(
         politica = validar_reserva(
             sesion, persona, unidad, inicio, fin, reserva_excluida=reserva.id
         )
+        detalles["politica"] = politica
+        if retiro_inmediato:
+            detalles["horario_original"] = {
+                "starts_at": reserva.inicio.isoformat(),
+                "ends_at": reserva.fin.isoformat(),
+            }
+            reserva.inicio, reserva.fin = inicio, fin
         reserva.estado = EstadoReserva.CONFIRMADA
         sesion.add(
             RegistroDeReserva(
@@ -134,7 +149,7 @@ def decidir_reserva(
         "RESERVA_CONFIRMADA" if confirmar else "RESERVA_RECHAZADA",
         "SolicitudDeReserva",
         reserva.id,
-        {"reason": motivo, "politica": politica} if confirmar else {"reason": motivo},
+        detalles,
     )
     return reserva
 

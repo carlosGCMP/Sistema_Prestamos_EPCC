@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.api import reservas as reservas_api
 from app.application import catalogo, prestamos, reservas
+from app.infrastructure import modelos_reservas
 
 
 @pytest.mark.parametrize(
@@ -229,3 +230,107 @@ def test_entrega_y_devolucion_respetan_horario(
     assert client.post(ruta, headers=admin, json=devolucion).status_code == 200
     resultado = client.get("/inventory/availability", headers=alumno, params=siguiente_turno)
     assert [unidad["id"] for unidad in resultado.json()] == [flujo_basico["unidad"]]
+
+
+@pytest.mark.parametrize(("hora", "estado"), [(16, 200), (20, 422)])
+def test_confirmar_para_retiro_ahora(
+    client: TestClient,
+    flujo_basico: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    hora: int,
+    estado: int,
+) -> None:
+    lima = ZoneInfo("America/Lima")
+    momento = datetime(2026, 11, 23, hora, 5, 30, tzinfo=lima)
+    turno = datetime(2026, 11, 24, 10, tzinfo=lima)
+    duracion = timedelta(minutes=30)
+    for modulo in (reservas, reservas_api, prestamos, modelos_reservas):
+        monkeypatch.setattr(modulo, "ahora", lambda: momento.astimezone(UTC))
+    admin = {"Authorization": flujo_basico["admin"]}
+    alumno = {"Authorization": flujo_basico["estudiante"]}
+    creada = client.post(
+        "/reservations",
+        headers=alumno,
+        json={
+            "unit_id": flujo_basico["unidad"],
+            "starts_at": turno.isoformat(),
+            "ends_at": (turno + duracion).isoformat(),
+            "intended_use": "Práctica de retiro inmediato",
+        },
+    )
+    assert creada.status_code == 201, creada.text
+    reserva = creada.json()
+    ruta = f"/reservations/{reserva['id']}/decision"
+    decision = {"confirm": True, "pickup_now": True}
+    assert client.post(ruta, headers=alumno, json=decision).status_code == 403
+    confirmada = client.post(ruta, headers=admin, json=decision)
+    assert confirmada.status_code == estado, confirmada.text
+    if estado == 422:
+        assert "horario de atención" in confirmada.json()["detail"]
+        assert client.get("/reservations", headers=admin).json() == [reserva]
+        return
+
+    aprobada = confirmada.json()
+    assert aprobada["operational_state"] == "EN_CURSO"
+    assert datetime.fromisoformat(aprobada["starts_at"]) == momento
+    assert datetime.fromisoformat(aprobada["ends_at"]) == momento + duracion
+    assert client.get("/reservations?phase=EN_CURSO", headers=admin).json() == [aprobada]
+    entrega = client.post(
+        "/loans",
+        headers=admin,
+        json={
+            "origin_reservation_id": reserva["id"],
+            "due_at": aprobada["ends_at"],
+            "use_mode": "RETIRO",
+            "delivered_condition": "Operativa",
+        },
+    )
+    assert entrega.status_code == 201, entrega.text
+    assert client.get("/inventory/units", headers=admin).json()[0]["state"] == "PRESTADA"
+    devolucion = client.post(
+        f"/loans/{entrega.json()['id']}/return",
+        headers=admin,
+        json={"condition": "Operativa", "disposition": "DISPONIBLE"},
+    )
+    assert devolucion.status_code == 200, devolucion.text
+    assert devolucion.json()["state"] == "DEVUELTO"
+    assert client.get("/inventory/units", headers=admin).json()[0]["state"] == "DISPONIBLE"
+
+
+def test_retiro_ahora_con_cruce_conserva_el_turno_original(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lima = ZoneInfo("America/Lima")
+    momento = datetime(2026, 11, 23, 9, tzinfo=lima)
+    monkeypatch.setattr(reservas, "ahora", lambda: momento)
+    admin = {"Authorization": flujo_basico["admin"]}
+    alumno = {"Authorization": flujo_basico["estudiante"]}
+    solicitudes = []
+    for hora in (10, 11):
+        respuesta = client.post(
+            "/reservations",
+            headers=alumno,
+            json={
+                "unit_id": flujo_basico["unidad"],
+                "starts_at": momento.replace(hour=hora).isoformat(),
+                "ends_at": momento.replace(hour=hora + 1).isoformat(),
+                "intended_use": "Práctica con horarios consecutivos",
+            },
+        )
+        assert respuesta.status_code == 201, respuesta.text
+        solicitudes.append(respuesta.json())
+    ocupada, pendiente = solicitudes
+    confirmada = client.post(
+        f"/reservations/{ocupada['id']}/decision", headers=admin, json={"confirm": True}
+    )
+    assert confirmada.status_code == 200, confirmada.text
+
+    momento = momento.replace(hour=10, minute=15)
+    ruta = f"/reservations/{pendiente['id']}/decision"
+    inmediato = client.post(ruta, headers=admin, json={"confirm": True, "pickup_now": True})
+    assert inmediato.status_code == 409
+    assert "se cruza" in inmediato.json()["detail"]
+    normal = client.post(ruta, headers=admin, json={"confirm": True})
+    assert normal.status_code == 200, normal.text
+    assert normal.json()["starts_at"] == pendiente["starts_at"]
+    assert normal.json()["ends_at"] == pendiente["ends_at"]
