@@ -17,7 +17,7 @@ from sqlalchemy import Engine, make_url, text
 from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.core.configuracion import obtener_configuracion
-from app.infrastructure.esquema import validar_esquema
+from app.infrastructure.esquema import asegurar_series_unicas, validar_esquema
 
 
 class Base(DeclarativeBase):
@@ -59,7 +59,7 @@ def obtener_motor() -> Engine:
 
 
 def inicializar_base_datos(motor: Engine | None = None) -> Engine:
-    """Valida tablas existentes y crea solo las faltantes; no ejecuta migraciones."""
+    """Valida el esquema, prepara tablas faltantes y garantiza series únicas."""
     # La fachada registra los modelos de todos los dominios en el mismo metadata.
     import app.infrastructure.modelos  # noqa: F401
     from app.infrastructure.catalogos import cargar_catalogos
@@ -72,6 +72,7 @@ def inicializar_base_datos(motor: Engine | None = None) -> Engine:
             conexion.execute(text("SELECT pg_advisory_xact_lock(73421001)"))
         validar_esquema(conexion, Base.metadata)
         Base.metadata.create_all(bind=conexion)
+        asegurar_series_unicas(conexion)
         cargar_catalogos(conexion)
         cargar_politicas_iniciales(conexion)
     return motor

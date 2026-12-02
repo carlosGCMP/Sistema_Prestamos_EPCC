@@ -9,6 +9,7 @@ from sqlalchemy import (
     Date,
     ForeignKey,
     Identity,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -136,3 +137,8 @@ class UnidadFisica(Base):
     @property
     def tipo_bien_id(self) -> int:
         return self.ficha.bien.categoria.tipo_bien_id
+
+
+# La serie identifica un ejemplar aunque se escriba con otra capitalización.
+CLAVE_NUMERO_SERIE = func.lower(func.trim(UnidadFisica.numero_serie))
+INDICE_SERIE_UNICA = Index("uq_unidad_numero_serie", CLAVE_NUMERO_SERIE, unique=True)

@@ -105,6 +105,9 @@ a la fecha de inicio.
 Para registrar un bien se eligen su categoría y ubicación y se escriben su nombre y
 su código de inventario. La ficha y la unidad se guardan juntas. Los tipos y las
 categorías se crean desde la sección de clasificación del inventario.
+Cada ejemplar tiene una serie interna única. Si se deja el campo vacío, el
+sistema genera una de 16 dígitos. Si se escribe una serie, se rechaza cuando ya
+existe, aunque cambien las mayúsculas o los espacios al principio o al final.
 
 ### Reservas
 

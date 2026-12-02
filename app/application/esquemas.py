@@ -208,7 +208,7 @@ class DatosUnidad(EsquemaAPI):
         min_length=2, max_length=50
     )
     numero_serie: Annotated[str, Field(alias="serial_number")] = Field(
-        default="Sin serie", min_length=1, max_length=100
+        default="", max_length=100, description="En blanco, se asigna una serie interna única."
     )
     fecha_adquisicion: Annotated[date | None, Field(alias="acquisition_date")] = None
     ubicacion: Annotated[str, Field(alias="location")] = Field(min_length=1, max_length=100)
