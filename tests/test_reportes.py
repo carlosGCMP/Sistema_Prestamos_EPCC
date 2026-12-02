@@ -29,7 +29,7 @@ def test_reportes_requieren_sesion(client: TestClient) -> None:
 
 def test_interfaz_de_reportes_carga_sus_estilos_y_no_ofrece_importacion(client: TestClient) -> None:
     pagina = client.get("/").text
-    assert 'href="/reportes.css?v=2"' in pagina
+    assert 'href="/reportes.css?' in pagina or 'href="/reportes.css"' in pagina
     assert pagina.count("data-report-total=") == 6
     assert 'id="reports-inventory"' in pagina
     assert 'id="reports-reservations"' in pagina

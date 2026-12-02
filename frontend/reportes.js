@@ -24,6 +24,7 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
 
   function mostrarEstados(lista, estados) {
     lista.replaceChildren();
+    const total = Object.values(estados).reduce((acumulado, cantidad) => acumulado + cantidad, 0);
     for (const [estado, cantidad] of Object.entries(estados)) {
       const fila = document.createElement("li");
       const nombre = document.createElement("span");
@@ -32,7 +33,12 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
       nombre.dataset.estado = estado;
       nombre.textContent = nombres[estado] || estado;
       numero.textContent = cantidad;
-      fila.append(nombre, numero);
+      const barra = document.createElement("span");
+      barra.className = "reports-bar";
+      barra.setAttribute("aria-hidden", "true");
+      barra.style.setProperty("--parte", (total ? cantidad / total * 100 : 0) + "%");
+      fila.dataset.estado = estado;
+      fila.append(nombre, numero, barra);
       lista.append(fila);
     }
     if (!lista.children.length) {

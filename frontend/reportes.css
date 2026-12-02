@@ -1,214 +1,62 @@
-/* Estilos exclusivos de Reportes. Reutilizan los colores del sistema. */
+/* Indicadores y distribución sobre los datos actuales de la API. */
 .reports-heading {
-  align-items: center;
+  border: 1px solid var(--line);
+  border-inline-start: .3rem solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--primary-soft);
+  padding: clamp(1rem, 3vw, 2rem);
 }
-
-.reports-heading .muted {
-  margin: 12px 0 0;
-}
-
-.reports-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 20px 0 28px;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.reports-toolbar p {
-  margin: 0;
-}
-
-.reports-tag {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--green-soft);
-  color: var(--green);
-  font-weight: 700;
-}
-
-.reports-section {
-  margin-top: 28px;
-}
-
-.reports-section > h2 {
-  margin: 0 0 14px;
-  font-size: 1.05rem;
-}
-
-.reports-section > .muted {
-  margin: -6px 0 18px;
-}
-
-/* Grid coloca las tarjetas en columnas sin depender de JavaScript. */
-.reports-totals,
-.reports-states {
+.reports-toolbar { margin-top: var(--space-3); color: var(--muted); font-size: .875rem; }
+.reports-section { margin-top: var(--space-6); }
+.reports-section > p { margin-top: var(--space-2); }
+.reports-totals, .reports-states {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
-
-.reports-card,
-.reports-panel {
+.reports-card, .reports-panel {
   min-width: 0;
-  overflow: hidden;
-  background: var(--surface);
+  padding: var(--space-4);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
-
-.reports-card {
-  padding: 20px 24px;
-  border-top: 3px solid var(--green);
-}
-
-.reports-card dt {
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-
+.reports-card { display: grid; gap: var(--space-2); border-bottom: 3px solid var(--primary-soft); }
+.reports-card dt { color: var(--muted); font-size: .85rem; font-weight: 650; }
 .reports-card dd {
-  margin: 8px 0 0;
-  color: var(--green);
-  font-size: 2rem;
-  font-weight: 800;
-  line-height: 1.2;
+  grid-row: 1;
+  margin: 0;
+  color: var(--primary);
+  font: 750 clamp(1.7rem, 3vw, 2.75rem)/1 var(--font-display);
   font-variant-numeric: tabular-nums;
 }
-
-.reports-panel header {
-  padding: 18px 20px;
-  background: var(--surface-soft);
-  border-bottom: 1px solid var(--line);
-}
-
-.reports-panel h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.reports-panel header p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
-.reports-list {
-  margin: 0;
-  padding: 6px 20px;
-  list-style: none;
-}
-
+.reports-panel header { border-bottom: 1px solid var(--line); padding-bottom: var(--space-3); }
+.reports-panel header p { margin-top: var(--space-1); color: var(--muted); font-size: .8125rem; }
+.reports-list { padding: 0; list-style: none; }
 .reports-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.reports-list li:last-child {
-  border-bottom: 0;
-}
-
-.reports-list strong {
-  min-width: 30px;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--canvas);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.reports-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-soft);
-  font-size: 0.84rem;
-}
-
-.reports-state::before {
-  content: "";
-  flex: 0 0 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
-.reports-state[data-estado="DISPONIBLE"]::before,
-.reports-state[data-estado="CONFIRMADA"]::before,
-.reports-state[data-estado="ACTIVO"]::before {
-  background: var(--green);
-}
-
-.reports-state[data-estado="PENDIENTE"]::before,
-.reports-state[data-estado="MANTENIMIENTO"]::before {
-  background: var(--orange);
-}
-
-.reports-state[data-estado="VENCIDO"],
-.reports-state[data-estado="VENCIDA"] {
-  color: var(--red);
-  font-weight: 700;
-}
-
-.reports-state[data-estado="VENCIDO"]::before,
-.reports-state[data-estado="VENCIDA"]::before {
-  background: var(--red);
-}
-
-.reports-note,
-.reports-error {
-  margin: 24px 0 0;
-  padding: 14px 18px;
-  border-left: 3px solid var(--green);
-  border-radius: var(--radius-sm);
-  background: var(--green-soft);
-  color: var(--green);
-  font-size: 0.82rem;
-}
-
-.reports-error {
-  border-color: var(--red);
-  background: var(--red-soft);
-  color: var(--red);
-}
-
-.reports-empty {
-  color: var(--muted);
-  font-size: 0.84rem;
-}
-
-.tracking-unit-picker {
+  --barra: var(--primary);
   display: grid;
-  gap: 8px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  padding-block: var(--space-2);
+  color: var(--ink-soft);
+  font-size: .8125rem;
 }
-
-.tracking-unit-picker select {
-  text-overflow: ellipsis;
-}
-
-.tracking-unit-code {
-  display: block;
-}
-
-@media (max-width: 1100px) {
-  .reports-states { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 640px) {
-  .reports-heading { align-items: stretch; }
+.reports-list li strong { font-variant-numeric: tabular-nums; }
+.reports-list li:is([data-estado="VENCIDO"], [data-estado="VENCIDA"], [data-estado="SIN_ENTREGA"], [data-estado="SIN_REVISION"]) { --barra: var(--red); }
+.reports-list li:is([data-estado="PENDIENTE"], [data-estado="MANTENIMIENTO"]) { --barra: var(--orange); }
+.reports-list li:is([data-estado="DISPONIBLE"], [data-estado="DEVUELTO"], [data-estado="CONFIRMADA"]) { --barra: var(--green); }
+.reports-bar { height: .375rem; grid-column: 1 / -1; background: var(--surface-soft); border-radius: var(--pill); overflow: hidden; }
+.reports-bar::before { content: ""; display: block; width: var(--parte); height: 100%; background: var(--barra); }
+.reports-error { padding: var(--space-3); margin-top: var(--space-3); border-radius: var(--radius-md); color: var(--red); background: var(--red-soft); }
+.reports-empty { color: var(--muted); }
+.tracking-unit-picker { display: grid; gap: var(--space-2); min-width: 0; }
+.tracking-unit-picker select { text-overflow: ellipsis; }
+.tracking-unit-code { display: block; }
+@media (max-width: 760px) {
+  .reports-states { grid-template-columns: minmax(0, 1fr); }
   .reports-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .reports-card { padding: 16px; }
-}
-
-@media (max-width: 380px) {
-  .reports-totals { grid-template-columns: 1fr; }
 }
