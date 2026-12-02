@@ -29,11 +29,12 @@ def test_reportes_requieren_sesion(client: TestClient) -> None:
 
 def test_interfaz_de_reportes_carga_sus_estilos_y_no_ofrece_importacion(client: TestClient) -> None:
     pagina = client.get("/").text
-    assert 'href="/reportes.css"' in pagina
+    assert 'href="/reportes.css?v=2"' in pagina
     assert pagina.count("data-report-total=") == 6
     assert 'id="reports-inventory"' in pagina
     assert 'id="reports-reservations"' in pagina
     assert 'id="reports-loans"' in pagina
+    assert 'id="tracking-unit-search"' in pagina
     assert "reports-import-form" not in pagina
     assert "reports-file" not in pagina
     estilos = client.get("/reportes.css")
@@ -138,6 +139,15 @@ def test_entregar_un_nuevo_prestamo_se_refleja_en_reportes(
     assert despues["inventario_por_estado"] == {"PRESTADA": 1}
     assert despues["reservas_por_estado"] == {"ATENDIDA": 1}
     assert despues["unidades"] == antes["unidades"]
+    seguimiento = client.get(
+        "/reports/tracking", headers=admin, params={"unit_id": flujo_basico["unidad"]}
+    )
+    assert seguimiento.status_code == 200, seguimiento.text
+    historial = seguimiento.json()
+    for operacion in ("reservas", "prestamos"):
+        (registro,) = historial[operacion]
+        assert registro["bien"] == "Laptop"
+        assert registro["objeto"] == "EPCC-001"
 
 
 @pytest.mark.parametrize(

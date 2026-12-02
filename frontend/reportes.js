@@ -72,15 +72,46 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
   const filtro = document.querySelector("#tracking-form");
   const tabla = document.querySelector("#tracking-table");
   const seguimientoEstado = document.querySelector("#tracking-status");
+  const buscadorUnidad = document.querySelector("#tracking-unit-search");
+  const selectorUnidad = filtro.elements.unit_id;
+  const busquedaEstado = document.querySelector("#tracking-unit-status");
   const anterior = document.querySelector("#tracking-prev");
   const siguiente = document.querySelector("#tracking-next");
   let pagina = 1;
   let consulta = null;
+  let revisionBusqueda = 0;
+  let esperaBusqueda;
 
-  async function cargarFiltros() {
-    const [personas, unidades] = await Promise.all([solicitarApi("/people?limit=500"), solicitarApi("/inventory/units?limit=500")]);
+  const etiquetaUnidad = (unidad) => `${unidad.item_name} · ${unidad.inventory_code}`;
+
+  async function cargarUsuarios() {
+    const personas = await solicitarApi("/people?limit=500");
     llenarSelector(filtro.elements.person_id, personas, (p) => [p.full_name, p.cui].filter(Boolean).join(" · "), "Cualquier usuario");
-    llenarSelector(filtro.elements.unit_id, unidades, (u) => `${u.inventory_code} · ${u.item_name}`, "Cualquier ejemplar");
+  }
+
+  async function cargarEjemplares(revision) {
+    const texto = buscadorUnidad.value.trim();
+    const parametros = new URLSearchParams({ limit: "500" });
+    if (texto) parametros.set("search", texto);
+    try {
+      const unidades = await solicitarApi(`/inventory/units?${parametros}`);
+      if (revision !== revisionBusqueda || !esAdministrador()) return;
+      const seleccion = selectorUnidad.selectedOptions[0];
+      const indicacion = !texto ? "Cualquier ejemplar"
+        : unidades.length ? "Selecciona un ejemplar" : "Sin coincidencias";
+      llenarSelector(selectorUnidad, unidades, etiquetaUnidad, indicacion);
+      // Un acceso desde Inventario puede apuntar a un ejemplar fuera de la lista inicial.
+      if (seleccion?.value && !selectorUnidad.value) {
+        selectorUnidad.add(seleccion);
+        selectorUnidad.value = seleccion.value;
+        selectorUnidad.disabled = false;
+      }
+      busquedaEstado.textContent = !texto ? "" : unidades.length
+        ? `${cantidadTexto(unidades.length, "coincidencia")}. Selecciona un ejemplar.`
+        : "No se encontraron bienes o códigos con esa búsqueda.";
+    } catch (error) {
+      if (revision === revisionBusqueda && esAdministrador()) busquedaEstado.textContent = error.message;
+    }
   }
 
   async function seguimiento() {
@@ -98,9 +129,19 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
       for (const [operacion, filas] of [["Reserva", datos.reservas], ["Préstamo", datos.prestamos]]) {
         for (const registro of filas) {
           const fila = document.createElement("tr");
-          for (const valor of [operacion, registro.persona, registro.objeto, mostrarFechaLima(registro.desde), nombres[registro.estado] || registro.estado]) {
-            agregarCelda(fila, valor);
+          agregarCelda(fila, operacion);
+          agregarCelda(fila, registro.persona);
+          const ejemplar = agregarCelda(fila, registro.objeto);
+          if (registro.bien) {
+            const nombre = document.createElement("strong");
+            nombre.textContent = registro.bien;
+            const codigo = document.createElement("small");
+            codigo.className = "muted tracking-unit-code";
+            codigo.textContent = registro.objeto;
+            ejemplar.replaceChildren(nombre, codigo);
           }
+          agregarCelda(fila, mostrarFechaLima(registro.desde));
+          agregarCelda(fila, nombres[registro.estado] || registro.estado);
           tabla.append(fila);
         }
       }
@@ -131,9 +172,8 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
       seguimientoEstado.textContent = faltaObjetivo
         ? "Selecciona un usuario o un ejemplar antes de consultar."
         : "Hasta debe ser igual o posterior a Desde.";
-      const campo = faltaObjetivo && !filtro.elements.person_id.disabled ? "person_id"
-        : faltaObjetivo ? "unit_id" : "ends_at";
-      filtro.elements[campo].focus();
+      const campo = faltaObjetivo ? buscadorUnidad : filtro.elements.ends_at;
+      campo.focus();
       return;
     }
     consulta = new URLSearchParams();
@@ -153,17 +193,18 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
   });
 
   async function abrir(persona = null, unidad = null) {
-    await cargar();
+    if (persona || unidad) limpiarSeguimiento();
     try {
-      await cargarFiltros();
+      window.clearTimeout(esperaBusqueda);
+      await Promise.all([cargar(), cargarUsuarios(), cargarEjemplares(++revisionBusqueda)]);
+      if (!esAdministrador()) return;
       if (persona || unidad) {
-        filtro.reset();
-        filtro.querySelector("details").open = false;
-        const control = persona ? filtro.elements.person_id : filtro.elements.unit_id;
+        const control = persona ? filtro.elements.person_id : selectorUnidad;
         const registro = persona || unidad;
         if (![...control.options].some((opcion) => opcion.value === registro.id)) {
-          control.add(new Option(registro.full_name || registro.inventory_code, registro.id));
+          control.add(new Option(persona ? persona.full_name : etiquetaUnidad(unidad), registro.id));
         }
+        control.disabled = false;
         control.value = registro.id;
         filtro.requestSubmit();
         filtro.scrollIntoView({ block: "nearest" });
@@ -173,19 +214,40 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
 
   anterior.addEventListener("click", () => { pagina -= 1; seguimiento(); });
   siguiente.addEventListener("click", () => { pagina += 1; seguimiento(); });
-  filtro.addEventListener("change", () => {
+  function invalidarSeguimiento() {
     if (!consulta) return;
     consulta = null;
     tabla.replaceChildren();
     anterior.disabled = true;
     siguiente.disabled = true;
     seguimientoEstado.textContent = "Filtros modificados. Pulsa Consultar seguimiento.";
+  }
+
+  filtro.addEventListener("change", (evento) => {
+    if (evento.target !== buscadorUnidad) invalidarSeguimiento();
+  });
+
+  buscadorUnidad.addEventListener("input", () => {
+    const teniaUnidad = Boolean(selectorUnidad.value);
+    llenarSelector(selectorUnidad, [], etiquetaUnidad, "Buscando ejemplares…");
+    if (teniaUnidad) invalidarSeguimiento();
+    busquedaEstado.textContent = "Buscando ejemplares…";
+    window.clearTimeout(esperaBusqueda);
+    const revision = ++revisionBusqueda;
+    esperaBusqueda = window.setTimeout(() => cargarEjemplares(revision), 200);
+  });
+  buscadorUnidad.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter") evento.preventDefault();
   });
 
   function limpiarSeguimiento() {
+    window.clearTimeout(esperaBusqueda);
+    revisionBusqueda += 1;
     consulta = null;
     pagina = 1;
     filtro.reset();
+    llenarSelector(selectorUnidad, [], etiquetaUnidad, "Cualquier ejemplar");
+    busquedaEstado.textContent = "";
     filtro.querySelector("details").open = false;
     tabla.replaceChildren();
     seguimientoEstado.textContent = "";
@@ -193,7 +255,10 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
     siguiente.disabled = true;
   }
 
-  document.querySelector("#tracking-clear").addEventListener("click", limpiarSeguimiento);
+  document.querySelector("#tracking-clear").addEventListener("click", () => {
+    limpiarSeguimiento();
+    cargarEjemplares(revisionBusqueda);
+  });
 
   function limpiar() {
     totales.forEach((elemento) => { elemento.textContent = "—"; });

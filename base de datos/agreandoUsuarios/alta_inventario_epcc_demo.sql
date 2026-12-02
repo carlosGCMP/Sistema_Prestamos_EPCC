@@ -100,53 +100,53 @@ BEGIN
 
     FOR articulo IN
         SELECT * FROM (VALUES
-            (1, 3, 'Teclado USB con cable', 'Teclados y ratones', 'Laboratorio de cómputo EPCC',
+            (1, 3, 'TEC-USB', 'Teclado USB con cable', 'Teclados y ratones', 'Laboratorio de cómputo EPCC',
              'Usado, operativo', ARRAY[]::text[], DATE '2022-03-15',
              'Teclado de membrana con distribución en español para prácticas de programación.'),
-            (4, 3, 'Ratón óptico USB', 'Teclados y ratones', 'Laboratorio de cómputo EPCC',
+            (4, 3, 'RAT-USB', 'Ratón óptico USB', 'Teclados y ratones', 'Laboratorio de cómputo EPCC',
              'Usado, operativo', ARRAY[]::text[], DATE '2022-03-15',
              'Ratón básico con cable para los puestos compartidos.'),
-            (7, 2, 'Cámara web USB 720p', 'Cámaras USB', 'Laboratorio de cómputo EPCC',
+            (7, 2, 'CAM-WEB', 'Cámara web USB 720p', 'Cámaras USB', 'Laboratorio de cómputo EPCC',
              'Operativa', ARRAY['Soporte de pinza'], DATE '2023-08-14',
              'Cámara sencilla para captura de imagen y prácticas introductorias de visión por computador.'),
-            (9, 2, 'Adaptador USB a Ethernet', 'Adaptadores de red', 'Laboratorio de redes EPCC',
+            (9, 2, 'ADAP-ETH', 'Adaptador USB a Ethernet', 'Adaptadores de red', 'Laboratorio de redes EPCC',
              'Bueno', ARRAY[]::text[], DATE '2024-03-18',
              'Adaptador RJ45 de 100 Mbps para equipos de aula sin puerto de red.'),
-            (11, 3, 'Cable Ethernet Cat 5e de 3 m', 'Cableado de red', 'Laboratorio de redes EPCC',
+            (11, 3, 'CABLE-ETH', 'Cable Ethernet Cat 5e de 3 m', 'Cableado de red', 'Laboratorio de redes EPCC',
              'Bueno, verificado', ARRAY[]::text[], DATE '2024-03-18',
              'Cable RJ45 para prácticas de conexión entre computadoras y conmutadores.'),
-            (14, 2, 'Conmutador Ethernet de 5 puertos', 'Equipos de red', 'Laboratorio de redes EPCC',
+            (14, 2, 'CONM-ETH', 'Conmutador Ethernet de 5 puertos', 'Equipos de red', 'Laboratorio de redes EPCC',
              'Usado, operativo', ARRAY['Adaptador de corriente'], DATE '2022-08-22',
              'Equipo no administrable de 100 Mbps para redes locales pequeñas de práctica.'),
-            (16, 1, 'Probador de cable RJ45', 'Equipos de red', 'Laboratorio de redes EPCC',
+            (16, 1, 'PROB-RJ45', 'Probador de cable RJ45', 'Equipos de red', 'Laboratorio de redes EPCC',
              'Operativo', ARRAY['Módulo remoto'], DATE '2023-04-10',
              'Probador de continuidad y orden de hilos para cableado de red.'),
-            (17, 3, 'Placa compatible con Arduino Uno', 'Placas programables', 'Laboratorio de cómputo EPCC',
+            (17, 3, 'ARDUINO-UNO', 'Placa compatible con Arduino Uno', 'Placas programables', 'Laboratorio de cómputo EPCC',
              'Operativa', ARRAY['Cable USB A-B'], DATE '2024-08-26',
              'Placa ATmega328P para ejercicios de entradas, salidas y programación de microcontroladores.'),
-            (20, 2, 'Protoboard de 830 puntos', 'Montaje de circuitos', 'Laboratorio de cómputo EPCC',
+            (20, 2, 'PROTO-830', 'Protoboard de 830 puntos', 'Montaje de circuitos', 'Laboratorio de cómputo EPCC',
              'Buena', ARRAY['Juego de cables puente'], DATE '2024-08-26',
              'Base para montar circuitos didácticos sin soldadura.'),
-            (22, 2, 'Multímetro digital básico', 'Medición', 'Laboratorio de cómputo EPCC',
+            (22, 2, 'MULT-DIG', 'Multímetro digital básico', 'Medición', 'Laboratorio de cómputo EPCC',
              'Operativo', ARRAY['Punta roja', 'Punta negra'], DATE '2023-09-04',
              'Instrumento para medir tensión y continuidad en circuitos didácticos de baja tensión.'),
-            (24, 2, 'Juego de destornilladores de precisión', 'Herramientas manuales', 'Laboratorio de cómputo EPCC',
+            (24, 2, 'DEST-PREC', 'Juego de destornilladores de precisión', 'Herramientas manuales', 'Laboratorio de cómputo EPCC',
              'Usado, completo', ARRAY['Estuche'], DATE '2022-10-17',
              'Juego manual para abrir carcasas y realizar mantenimiento básico de equipos.'),
-            (26, 1, 'Pinza de punta fina', 'Herramientas manuales', 'Laboratorio de cómputo EPCC',
+            (26, 1, 'PINZA-PF', 'Pinza de punta fina', 'Herramientas manuales', 'Laboratorio de cómputo EPCC',
              'Buena', ARRAY[]::text[], DATE '2022-10-17',
              'Herramienta para sujetar conectores y doblar terminales sin alimentación eléctrica.'),
-            (27, 2, 'Manual de algoritmos y estructuras de datos', 'Algoritmos y programación', 'Biblioteca EPCC',
+            (27, 2, 'MAN-ALG', 'Manual de algoritmos y estructuras de datos', 'Algoritmos y programación', 'Biblioteca EPCC',
              'Usado, completo', ARRAY[]::text[], DATE '2019-08-12',
              'Material de consulta para listas, árboles, búsquedas y ordenamiento.'),
-            (29, 1, 'Guía práctica de programación en C', 'Algoritmos y programación', 'Biblioteca EPCC',
+            (29, 1, 'GUIA-C', 'Guía práctica de programación en C', 'Algoritmos y programación', 'Biblioteca EPCC',
              'Usada, completa', ARRAY[]::text[], DATE '2020-03-09',
              'Ejercicios impresos de arreglos, punteros, archivos y depuración.'),
-            (30, 1, 'Manual introductorio de sistemas operativos', 'Sistemas operativos', 'Biblioteca EPCC',
+            (30, 1, 'MAN-SO', 'Manual introductorio de sistemas operativos', 'Sistemas operativos', 'Biblioteca EPCC',
              'Usado, completo', ARRAY[]::text[], DATE '2020-03-09',
              'Material de consulta sobre procesos, memoria y sistemas de archivos.')
         ) AS catalogo(
-            primer_numero, cantidad, nombre, categoria, ubicacion, condicion, accesorios,
+            primer_numero, cantidad, prefijo, nombre, categoria, ubicacion, condicion, accesorios,
             fecha_adquisicion, descripcion
         )
     LOOP
@@ -155,8 +155,8 @@ BEGIN
 
         -- El esquema exige una ficha por unidad, incluso para ejemplares del mismo bien.
         FOR numero IN articulo.primer_numero .. articulo.primer_numero + articulo.cantidad - 1 LOOP
-            sufijo := lpad(numero::text, 3, '0');
-            codigo := 'EPCC-AULA-' || sufijo;
+            sufijo := lpad((numero - articulo.primer_numero + 1)::text, 3, '0');
+            codigo := articulo.prefijo || '-' || sufijo;
 
             INSERT INTO public.bien (id_categoria, nombre_bien, descripcion, caracteristicas)
             VALUES (categoria_id, articulo.nombre, articulo.descripcion, '{}'::json)

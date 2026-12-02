@@ -79,13 +79,13 @@ BEGIN
         SELECT u.id_unidad_fisica, u.codigo_inventario, u.condicion, u.accesorios,
             t.id_tipo_bien, seleccion.rol, seleccion.orden, seleccion.uso
         FROM (VALUES
-            ('EPCC-AULA-001', 'ESTUDIANTE', 1, 'Práctica de programación en laboratorio'),
-            ('EPCC-AULA-007', 'ESTUDIANTE', 2, 'Práctica introductoria de visión por computador'),
-            ('EPCC-AULA-009', 'ESTUDIANTE', 3, 'Práctica de configuración de red local'),
-            ('EPCC-AULA-017', 'ESTUDIANTE', 4, 'Práctica de programación de microcontroladores'),
-            ('EPCC-AULA-027', 'ESTUDIANTE', 5, 'Consulta de algoritmos y estructuras de datos'),
-            ('EPCC-AULA-014', 'DOCENTE', 1, 'Preparación de una práctica de redes'),
-            ('EPCC-AULA-022', 'DOCENTE', 2, 'Preparación de un taller de electrónica didáctica')
+            ('TEC-USB-001', 'ESTUDIANTE', 1, 'Práctica de programación en laboratorio'),
+            ('CAM-WEB-001', 'ESTUDIANTE', 2, 'Práctica introductoria de visión por computador'),
+            ('ADAP-ETH-001', 'ESTUDIANTE', 3, 'Práctica de configuración de red local'),
+            ('ARDUINO-UNO-001', 'ESTUDIANTE', 4, 'Práctica de programación de microcontroladores'),
+            ('MAN-ALG-001', 'ESTUDIANTE', 5, 'Consulta de algoritmos y estructuras de datos'),
+            ('CONM-ETH-001', 'DOCENTE', 1, 'Preparación de una práctica de redes'),
+            ('MULT-DIG-001', 'DOCENTE', 2, 'Preparación de un taller de electrónica didáctica')
         ) AS seleccion(codigo, rol, orden, uso)
         JOIN public.unidad_fisica u ON u.codigo_inventario = seleccion.codigo
         JOIN public.ficha_de_bien f USING (id_ficha)

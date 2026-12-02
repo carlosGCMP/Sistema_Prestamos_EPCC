@@ -325,11 +325,19 @@ def test_retiro_ahora_con_cruce_conserva_el_turno_original(
     )
     assert confirmada.status_code == 200, confirmada.text
 
-    momento = momento.replace(hour=10, minute=15)
+    momento = momento.replace(minute=30, second=15)
     ruta = f"/reservations/{pendiente['id']}/decision"
     inmediato = client.post(ruta, headers=admin, json={"confirm": True, "pickup_now": True})
     assert inmediato.status_code == 409
-    assert "se cruza" in inmediato.json()["detail"]
+    detalle = inmediato.json()["detail"]
+    assert "intervalo propuesto (23/11/2026 de 09:30:15 a 10:30:15)" in detalle
+    assert f"reserva confirmada #{ocupada['id']} (23/11/2026 de 10:00 a 11:00)" in detalle
+    assert "Horas de Lima. La solicitud sigue pendiente para su turno original." in detalle
+    filas = client.get("/reservations", headers=admin).json()
+    assert {fila["id"]: fila["state"] for fila in filas} == {
+        ocupada["id"]: "CONFIRMADA",
+        pendiente["id"]: "PENDIENTE",
+    }
     normal = client.post(ruta, headers=admin, json={"confirm": True})
     assert normal.status_code == 200, normal.text
     assert normal.json()["starts_at"] == pendiente["starts_at"]

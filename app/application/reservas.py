@@ -6,13 +6,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.application.comun import (
+    ZONA_LIMA,
     ErrorCasoUso,
     ahora,
     bloquear_solicitante,
     bloquear_unidad,
     registrar_auditoria,
 )
-from app.application.politicas import validar_acceso, validar_intervalo_solicitud, validar_reserva
+from app.application.politicas import (
+    CruceReserva,
+    validar_acceso,
+    validar_intervalo_solicitud,
+    validar_reserva,
+)
 from app.application.sanciones import tiene_bloqueo
 from app.infrastructure.modelos import (
     EstadoReserva,
@@ -67,6 +73,14 @@ def solicitar_reserva(
     return reserva
 
 
+def _intervalo_lima(inicio: datetime, fin: datetime) -> str:
+    desde, hasta = inicio.astimezone(ZONA_LIMA), fin.astimezone(ZONA_LIMA)
+    con_segundos = any(fecha.second or fecha.microsecond for fecha in (desde, hasta))
+    formato_hora = "%H:%M:%S" if con_segundos else "%H:%M"
+    formato_fin = formato_hora if desde.date() == hasta.date() else "%d/%m/%Y " + formato_hora
+    return f"{desde:%d/%m/%Y} de {desde:{formato_hora}} a {hasta:{formato_fin}}"
+
+
 def decidir_reserva(
     sesion: Session,
     reserva_id: int,
@@ -118,9 +132,20 @@ def decidir_reserva(
             raise ErrorCasoUso(409, "El solicitante tiene un bloqueo de reservas activo")
         # Cruces, disponibilidad, cupo y política: validar_reserva los comprueba
         # en un solo lugar (app/application/politicas.py).
-        politica = validar_reserva(
-            sesion, persona, unidad, inicio, fin, reserva_excluida=reserva.id
-        )
+        try:
+            politica = validar_reserva(
+                sesion, persona, unidad, inicio, fin, reserva_excluida=reserva.id
+            )
+        except CruceReserva as cruce:
+            if not retiro_inmediato:
+                raise
+            raise ErrorCasoUso(
+                cruce.status_code,
+                f"No se pudo adelantar el retiro: el intervalo propuesto "
+                f"({_intervalo_lima(inicio, fin)}) se cruza con la reserva confirmada "
+                f"#{cruce.reserva_id} ({_intervalo_lima(cruce.inicio, cruce.fin)}). "
+                "Horas de Lima. La solicitud sigue pendiente para su turno original.",
+            ) from cruce
         detalles["politica"] = politica
         if retiro_inmediato:
             detalles["horario_original"] = {

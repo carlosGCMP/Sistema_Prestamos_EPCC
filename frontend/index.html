@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#163b35">
   <title>Sistema de Préstamos EPCC</title>
   <link rel="stylesheet" href="/styles.css?v=3">
-  <link rel="stylesheet" href="/reportes.css">
+  <link rel="stylesheet" href="/reportes.css?v=2">
   <link rel="stylesheet" href="/consolidacion.css?v=7">
-  <script type="module" src="/aplicacion.js?v=11"></script>
+  <script type="module" src="/aplicacion.js?v=13"></script>
 </head>
 <body>
 
@@ -108,7 +108,11 @@
           <p class="muted" id="tracking-help">Selecciona un usuario o un ejemplar. Las fechas son opcionales.</p>
           <form id="tracking-form" class="forms-grid" aria-describedby="tracking-help">
             <label>Usuario<select name="person_id"></select></label>
-            <label>Ejemplar<select name="unit_id"></select></label>
+            <div class="tracking-unit-picker">
+              <label>Buscar bien o código<input id="tracking-unit-search" type="search" maxlength="100" placeholder="Ej. cámara o CAM-WEB-002"></label>
+              <label>Ejemplar<select name="unit_id" aria-describedby="tracking-unit-status"></select></label>
+              <small class="muted" id="tracking-unit-status" role="status"></small>
+            </div>
             <details class="wide-field">
               <summary>Filtrar por fechas</summary>
               <div class="forms-grid">
@@ -123,7 +127,7 @@
           </form>
           <p id="tracking-status" role="status"></p>
           <div class="table-wrap"><table aria-label="Historial filtrado">
-            <thead><tr><th>Operación</th><th>Usuario</th><th>Ejemplar</th><th>Inicio o entrega</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Operación</th><th>Usuario</th><th>Bien / ejemplar</th><th>Inicio o entrega</th><th>Estado</th></tr></thead>
             <tbody id="tracking-table"></tbody></table></div>
           <div class="action-row"><button id="tracking-prev" class="button secondary" type="button" disabled>Anterior</button>
             <button id="tracking-next" class="button secondary" type="button" disabled>Siguiente</button></div>

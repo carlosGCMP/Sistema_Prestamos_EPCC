@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.application.comun import ahora
 from app.infrastructure.modelos import (
+    Bien,
     Categoria,
+    FichaBien,
     Persona,
     Prestamo,
     Reserva,
@@ -71,16 +73,20 @@ def seguimiento(
 ) -> dict[str, Any]:
     """Sigue una persona o un ejemplar, con fechas de inicio y final exclusivo."""
     reservas = (
-        select(Reserva, Persona.nombre_completo, UnidadFisica.codigo_inventario)
+        select(Reserva, Persona.nombre_completo, UnidadFisica.codigo_inventario, Bien.nombre)
         .join(Solicitante, Solicitante.id == Reserva.solicitante_id)
         .join(Persona, Persona.id == Solicitante.persona_id)
         .join(UnidadFisica, UnidadFisica.id == Reserva.unidad_id)
+        .join(UnidadFisica.ficha)
+        .join(FichaBien.bien)
     )
     prestamos = (
-        select(Prestamo, Persona.nombre_completo, UnidadFisica.codigo_inventario)
+        select(Prestamo, Persona.nombre_completo, UnidadFisica.codigo_inventario, Bien.nombre)
         .join(Solicitante, Solicitante.id == Prestamo.solicitante_id)
         .join(Persona, Persona.id == Solicitante.persona_id)
         .join(UnidadFisica, UnidadFisica.id == Prestamo.unidad_id)
+        .join(UnidadFisica.ficha)
+        .join(FichaBien.bien)
     )
     if persona_id is not None:
         reservas = reservas.where(Persona.id == persona_id)
@@ -105,12 +111,13 @@ def seguimiento(
                 "id": str(r.id),
                 "persona": nombre,
                 "objeto": codigo,
+                "bien": bien,
                 "desde": r.inicio,
                 "hasta": r.fin,
                 "estado": r.fase_en(instante),
                 "motivo": r.motivo_decision,
             }
-            for r, nombre, codigo in sesion.execute(
+            for r, nombre, codigo, bien in sesion.execute(
                 reservas.order_by(Reserva.inicio.desc(), Reserva.id.desc())
                 .offset(desplazamiento)
                 .limit(limite)
@@ -121,12 +128,13 @@ def seguimiento(
                 "id": str(p.id),
                 "persona": nombre,
                 "objeto": codigo,
+                "bien": bien,
                 "desde": p.inicio,
                 "hasta": p.vencimiento,
                 "estado": p.estado_en(instante).value,
                 "devuelto": p.fecha_devolucion,
             }
-            for p, nombre, codigo in sesion.execute(
+            for p, nombre, codigo, bien in sesion.execute(
                 prestamos.order_by(Prestamo.inicio.desc(), Prestamo.id.desc())
                 .offset(desplazamiento)
                 .limit(limite)
