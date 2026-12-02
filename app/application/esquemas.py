@@ -350,6 +350,7 @@ class SolicitudReserva(EsquemaAPI):
 class DecisionReserva(EsquemaAPI):
     confirmar: Annotated[bool, Field(alias="confirm")]
     motivo: Annotated[str | None, Field(alias="reason")] = Field(default=None, max_length=1000)
+    retiro_inmediato: Annotated[bool, Field(alias="pickup_now")] = False
 
 
 class ReservaSalida(EsquemaORM):

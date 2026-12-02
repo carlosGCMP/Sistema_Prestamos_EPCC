@@ -59,6 +59,12 @@ Solo un administrador puede confirmar o rechazar. **No puede confirmar una reser
 propia**, aunque su rol personal sea docente. El rechazo requiere un motivo.
 La confirmación debe hacerse antes de que empiece la reserva.
 
+Con el solicitante listo para recoger el bien, el administrador puede elegir
+**Confirmar para retiro ahora**. El sistema adelanta el intervalo a la hora
+actual, conserva la duración y valida si el nuevo horario está permitido y
+disponible. Después aparece **Registrar entrega**. **Confirmar** conserva el
+horario solicitado.
+
 Si la hora llega sin confirmación, Reservas y Reportes muestran **Vencida sin
 revisión**. La solicitud conserva su estado pendiente en el historial. El titular
 puede iniciar una nueva solicitud para el mismo bien y el administrador puede

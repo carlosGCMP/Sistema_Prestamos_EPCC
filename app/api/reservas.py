@@ -99,7 +99,14 @@ def registrar_decision(
     actor: ActorAdministrador,
     sesion: SesionPeticion,
 ) -> Reserva:
-    return decidir_reserva(sesion, reservation_id, actor, datos.confirmar, datos.motivo)
+    return decidir_reserva(
+        sesion,
+        reservation_id,
+        actor,
+        datos.confirmar,
+        datos.motivo,
+        retiro_inmediato=datos.retiro_inmediato,
+    )
 
 
 @router.post(

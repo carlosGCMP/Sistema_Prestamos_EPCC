@@ -25,6 +25,7 @@ export function crearReservas({
       const acciones = document.createElement("td");
       if (puedeRechazar && !titular && fase === "PENDIENTE") {
         acciones.append(botonAccion("Confirmar", () => decidirReserva(reserva.id, true), "primary"), " ");
+        acciones.append(botonAccion("Confirmar para retiro ahora", () => decidirReserva(reserva.id, true, true)), " ");
       }
       if (puedeRechazar) {
         acciones.append(botonAccion("Rechazar", () => decidirReserva(reserva.id, false), "danger"), " ");
@@ -56,7 +57,12 @@ export function crearReservas({
     document.querySelector("#reservations-empty").hidden = reservas.length > 0;
   }
 
-  async function decidirReserva(reservaId, confirmar) {
+  async function decidirReserva(reservaId, confirmar, retiroInmediato = false) {
+    if (retiroInmediato && !await pedirConfirmacion(
+      "Confirmar para retiro ahora",
+      "La reserva empezará ahora y conservará el tiempo de uso solicitado. Luego podrás registrar la entrega.",
+      "Confirmar retiro ahora",
+    )) return;
     const motivo = confirmar ? null : await pedirMotivo(
       "Rechazar reserva",
       "Indica el motivo que se guardará en la solicitud.",
@@ -65,10 +71,13 @@ export function crearReservas({
     if (!confirmar && !motivo) return;
     try {
       await solicitarApi(`/reservations/${reservaId}/decision`, {
-        method: "POST", body: JSON.stringify({ confirm: confirmar, reason: motivo?.trim() || null }),
+        method: "POST", body: JSON.stringify({
+          confirm: confirmar, reason: motivo?.trim() || null, pickup_now: retiroInmediato,
+        }),
       });
-      mostrarAviso(confirmar ? "Reserva confirmada." : "Reserva rechazada.");
       await cargarReservas();
+      mostrarAviso(retiroInmediato ? "Reserva confirmada. Ya puedes registrar la entrega."
+        : confirmar ? "Reserva confirmada." : "Reserva rechazada.");
     } catch (error) { mostrarAviso(error.message, true); }
   }
 
