@@ -142,3 +142,9 @@
   .account-menu summary { max-width: 8.5rem; padding-inline: var(--space-2); }
   .account-menu summary > .icon:first-child { display: none; }
 }
+
+.account-summary { display: grid; min-width: 0; font-weight: 720; line-height: 1.25; }
+.account-summary small { color: var(--muted); font-size: .75rem; font-weight: 500; }
+@media (max-width: 640px) {
+  .account-summary small { display: none; }
+}

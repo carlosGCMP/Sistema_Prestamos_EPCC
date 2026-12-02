@@ -29,7 +29,10 @@ export function prepararPresentacion() {
   const usuario = document.querySelector("#account-name");
   const resumen = document.querySelector("#account-short");
   new MutationObserver(() => {
-    resumen.textContent = usuario.textContent.split(" · ")[0];
+    const campos = usuario.textContent.split(" · ");
+    const rol = campos.pop();
+    resumen.textContent = campos.join(" · ") || rol;
+    document.querySelector("#account-role").textContent = campos.length ? rol : "";
   }).observe(usuario, { childList: true, characterData: true, subtree: true });
 
   let desplegado = false;

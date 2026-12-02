@@ -42,3 +42,16 @@
 @media (max-width: 640px) {
   .people-directory #people-filters { grid-template-columns: minmax(0, 1fr); }
 }
+
+#availability-limits:not(:empty), #availability-status:not(:empty), #sanction-type-help {
+  margin: 0;
+  padding: var(--space-3);
+  border-inline-start: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--ink);
+  font-size: .875rem;
+}
+.reservation-history td:first-child { font-weight: 700; }
+.reservation-history td:last-child { min-width: 10rem; }
+.sanction-history #sanctions-status:not(:empty) { margin: var(--space-4); color: var(--muted); }

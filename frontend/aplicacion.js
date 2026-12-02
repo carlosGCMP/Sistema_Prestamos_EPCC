@@ -1,4 +1,4 @@
-import { prepararPresentacion } from "./presentacion.js?v=20";
+import { prepararPresentacion } from "./presentacion.js?v=26";
 import { crearEnvio, indicarProcesamiento, prepararValidacion } from "./formularios.js?v=17";
 import { crearInventario } from "./inventario.js?v=17";
 import { crearPrestamos } from "./prestamos.js?v=17";

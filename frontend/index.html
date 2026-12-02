@@ -7,11 +7,11 @@
   <title>Sistema de Préstamos EPCC</title>
   <link rel="stylesheet" href="/tokens.css?v=20">
   <link rel="stylesheet" href="/styles.css?v=24">
-  <link rel="stylesheet" href="/layout.css?v=21">
+  <link rel="stylesheet" href="/layout.css?v=26">
   <link rel="stylesheet" href="/reportes.css?v=22">
   <link rel="stylesheet" href="/acceso.css?v=21">
-  <link rel="stylesheet" href="/pantallas.css?v=25">
-  <script type="module" src="/aplicacion.js?v=22"></script>
+  <link rel="stylesheet" href="/pantallas.css?v=26">
+  <script type="module" src="/aplicacion.js?v=26"></script>
 </head>
 <body>
 
@@ -53,7 +53,7 @@
       </nav>
     </div>
     <details id="menu-cuenta" class="account-menu">
-      <summary><span class="icon" style="--icon: url('/icons/users-round.svg')" aria-hidden="true"></span><span id="account-short">Mi cuenta</span><span class="icon account-chevron" aria-hidden="true"></span></summary>
+      <summary><span class="icon" style="--icon: url('/icons/users-round.svg')" aria-hidden="true"></span><span class="account-summary"><span id="account-short">Mi cuenta</span><small id="account-role"></small></span><span class="icon account-chevron" aria-hidden="true"></span></summary>
       <div class="account-panel">
         <p id="account-name" class="account-name"></p>
         <button type="button" class="button quiet" data-theme-toggle aria-pressed="false"><span class="icon theme-icon" aria-hidden="true"></span><span class="theme-label">Tema oscuro</span></button>
@@ -244,7 +244,7 @@
           <div class="view-actions"><a class="button primary requester-only" href="#reservation-form" data-form-target="reservation-form" hidden>Solicitar reserva</a>
           <button class="button secondary refresh-button" type="button">Actualizar</button></div>
         </div>
-        <section class="panel requester-only" id="reservation-create-panel">
+        <section class="panel editor-panel requester-only" id="reservation-create-panel">
           <div class="panel-heading"><div><h2>Solicitar una reserva</h2>
             <p>Horario de atención de lunes a viernes, 9:00 a. m. a 6:00 p. m. (Lima).</p>
             <p id="reservation-timing-help"></p>
@@ -266,7 +266,7 @@
           </form>
         </section>
 
-        <section class="panel">
+        <section class="panel directory-panel reservation-history">
           <div class="panel-heading"><div><h2 id="reservations-heading">Mis reservas</h2><p>El estado se actualiza al recargar.</p></div></div>
           <div class="table-wrap">
             <table>
@@ -438,7 +438,7 @@
         <div class="page-heading"><div><h1>Sanciones</h1><p class="muted">Consulta el motivo y el estado de cada sanción.</p></div>
           <div class="view-actions"><a class="button primary admin-only" href="#sanction-form" data-form-target="sanction-form" hidden>Registrar sanción</a>
           <button class="button secondary refresh-button" type="button">Actualizar</button></div></div>
-        <section class="panel admin-only" hidden>
+        <section class="panel editor-panel admin-only" hidden>
           <h2>Registrar sanción</h2>
           <form id="sanction-form" class="forms-grid">
             <label>Préstamo<select name="prestamo_id" required></select></label>
@@ -448,8 +448,8 @@
             <button class="button primary" type="submit">Registrar sanción</button>
           </form>
         </section>
-        <section class="panel">
-          <h2>Historial</h2>
+        <section class="panel directory-panel sanction-history">
+          <div class="panel-heading"><h2>Historial</h2></div>
           <div class="table-wrap"><table aria-label="Historial de sanciones">
             <thead><tr><th>Persona</th><th>Ejemplar</th><th>Tipo</th><th>Estado</th><th>Motivo</th><th>Acciones</th></tr></thead>
             <tbody id="sanctions-table"></tbody></table></div>
