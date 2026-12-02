@@ -1,4 +1,5 @@
-import { cantidadTexto, fechaLima, llenarSelector, mostrarAviso } from "./interfaz.js?v=16";
+import { mostrarErrorFormulario } from "./formularios.js?v=17";
+import { cantidadTexto, fechaLima, llenarSelector, mostrarAviso } from "./interfaz.js?v=17";
 
 export function crearSolicitud({ solicitarApi, actualizarListado }) {
   const formulario = document.querySelector("#reservation-form");
@@ -190,7 +191,7 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
       try { await Promise.all([cargarBienes(), actualizarListado()]); }
       catch { estado.textContent = "Solicitud enviada. Pulsa Actualizar para recargar la vista."; }
     } catch (error) {
-      estado.textContent = error.message;
+      mostrarErrorFormulario(formulario, estado, error);
     } finally {
       guardando = false;
       actualizarEnvio();

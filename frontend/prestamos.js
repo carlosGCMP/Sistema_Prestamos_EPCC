@@ -1,8 +1,8 @@
-import { mostrarEstado, leerAccesorios } from "./formularios.js?v=16";
+import { leerAccesorios, mostrarErrorFormulario } from "./formularios.js?v=17";
 import {
   agregarFila, botonSeguro as boton, cantidadTexto, mostrarFechaLima, fechaLima, fechaLocal, llenarSelector, agregarCelda,
-  mostrarDetalle, mostrarAviso,
-} from "./interfaz.js?v=16";
+  mostrarDetalle, mostrarAviso, mostrarEstado,
+} from "./interfaz.js?v=17";
 
 export function crearPrestamos({ solicitarApi, enviarFormularioJson, esAdministrador, refrescar, abrirSancion }) {
   let reservas = [];
@@ -97,8 +97,7 @@ export function crearPrestamos({ solicitarApi, enviarFormularioJson, esAdministr
           returned_at: fecha ? fechaLima(fecha).toISOString() : null,
         }) });
       } catch (error) {
-        errorDevolucion.textContent = error.message;
-        errorDevolucion.hidden = false;
+        mostrarErrorFormulario(formularioDevolucion, errorDevolucion, error);
         return;
       } finally { aceptar.disabled = false; }
       modalDevolucion.close();

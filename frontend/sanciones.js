@@ -1,4 +1,5 @@
-import { mostrarEstado, botonAccion, llenarSelector, agregarCelda, mostrarAviso, crearPaginacion } from "./interfaz.js?v=16";
+import { mostrarErrorFormulario } from "./formularios.js?v=17";
+import { mostrarEstado, botonAccion, llenarSelector, agregarCelda, mostrarAviso, crearPaginacion } from "./interfaz.js?v=17";
 
 export function crearSanciones({ solicitarApi, esAdministrador, enviarFormularioJson }) {
   const alta = document.querySelector("#sanction-form");
@@ -98,6 +99,7 @@ export function crearSanciones({ solicitarApi, esAdministrador, enviarFormulario
   accion.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const boton = accion.querySelector('[type="submit"]');
+    if (boton.disabled) return;
     boton.disabled = true;
     const mensaje = document.querySelector("#sanction-action-message");
     try {
@@ -109,7 +111,7 @@ export function crearSanciones({ solicitarApi, esAdministrador, enviarFormulario
       dialogo.close();
       mostrarAviso(apelacion ? "Apelación enviada." : "Decisión registrada.");
       await paginacion.cargar();
-    } catch (error) { mensaje.textContent = error.message; }
+    } catch (error) { mostrarErrorFormulario(accion, mensaje, error); }
     finally { boton.disabled = false; }
   });
   return { cargar, limpiar() {

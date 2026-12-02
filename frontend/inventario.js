@@ -1,7 +1,7 @@
-import { mostrarFechaLima, leerAccesorios } from "./formularios.js?v=16";
+import { leerAccesorios, mostrarErrorFormulario } from "./formularios.js?v=17";
 import {
-  agregarCelda, botonAccion, llenarSelector, mostrarAviso, mostrarEstado, textoRecortado,
-} from "./interfaz.js?v=16";
+  agregarCelda, botonAccion, llenarSelector, mostrarAviso, mostrarEstado, textoRecortado, mostrarFechaLima, pedirConfirmacion,
+} from "./interfaz.js?v=17";
 
 export function crearInventario({ solicitarApi, enviarFormularioJson, esAdministrador, puedeSolicitar, abrirReserva, abrirSeguimiento }) {
   async function cargarInventario() {
@@ -133,8 +133,14 @@ export function crearInventario({ solicitarApi, enviarFormularioJson, esAdminist
   estado.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const boton = estado.querySelector('[type="submit"]');
+    if (boton.disabled) return;
     boton.disabled = true;
     try {
+      if (estado.elements.state.value === "BAJA" && !await pedirConfirmacion(
+        "Dar de baja el ejemplar",
+        "El ejemplar saldrá del inventario disponible. Confirma para aplicar el cambio.",
+        "Dar de baja",
+      )) return;
       await solicitarApi(`/inventory/units/${unidad.id}/state`, {
         method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(estado))),
       });
@@ -142,7 +148,7 @@ export function crearInventario({ solicitarApi, enviarFormularioJson, esAdminist
       await cargarInventario();
       mostrarAviso("Estado actualizado.");
     } catch (error) {
-      document.querySelector("#unit-state-message").textContent = error.message;
+      mostrarErrorFormulario(estado, document.querySelector("#unit-state-message"), error);
     } finally { boton.disabled = false; }
   });
 

@@ -817,3 +817,16 @@ textarea { resize: vertical; min-height: 92px; padding: 12px; line-height: 1.55;
 .table-tools p:empty { display: none; }
 .scroll-help { color: var(--muted); margin-block: var(--space-2); font-size: .85rem; }
 .table-wrap { margin-inline: 0; }
+
+[aria-invalid="true"] { border-color: var(--red); }
+.field-error { color: var(--red); font-size: .85rem; font-weight: 600; }
+.button[aria-busy="true"]::after {
+  content: "";
+  inline-size: .85em;
+  block-size: .85em;
+  margin-inline-start: var(--space-1);
+  border: 2px solid currentColor;
+  border-inline-start-color: transparent;
+  border-radius: 50%;
+  animation: giro .7s linear infinite;
+}

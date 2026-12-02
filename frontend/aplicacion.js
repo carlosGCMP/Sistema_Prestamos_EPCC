@@ -1,13 +1,13 @@
-import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=16";
-import { crearInventario } from "./inventario.js?v=16";
-import { crearPrestamos } from "./prestamos.js?v=16";
-import { crearReportes } from "./reportes.js?v=16";
-import { crearReservas } from "./reservas.js?v=16";
-import { crearSanciones } from "./sanciones.js?v=16";
-import { crearSolicitud } from "./solicitud-reserva.js?v=16";
-import { nombresRoles, mostrarAviso } from "./interfaz.js?v=16";
-import { prepararTablas } from "./tablas.js?v=16";
-import { crearUsuarios } from "./usuarios.js?v=16";
+import { crearEnvio, indicarProcesamiento, prepararValidacion } from "./formularios.js?v=17";
+import { crearInventario } from "./inventario.js?v=17";
+import { crearPrestamos } from "./prestamos.js?v=17";
+import { crearReportes } from "./reportes.js?v=17";
+import { crearReservas } from "./reservas.js?v=17";
+import { crearSanciones } from "./sanciones.js?v=17";
+import { crearSolicitud } from "./solicitud-reserva.js?v=17";
+import { nombresRoles, mostrarAviso } from "./interfaz.js?v=17";
+import { prepararTablas } from "./tablas.js?v=17";
+import { crearUsuarios } from "./usuarios.js?v=17";
 
 const claveToken = "epcc_access_token";
 const claveVistaActiva = "epcc_active_view";
@@ -20,6 +20,7 @@ const rutaActual = document.querySelector("#breadcrumb-current");
 let cuentaEnSesion = null;
 let versionCarga = 0;
 const limpiarTablas = prepararTablas();
+prepararValidacion();
 
 function esAdministrador() {
   return cuentaEnSesion?.is_admin === true;
@@ -28,7 +29,7 @@ function esAdministrador() {
 function mensajeDeError(contenido, mensajeAlternativo) {
   const detalle = contenido?.detail;
   if (typeof detalle === "string") return detalle;
-  if (Array.isArray(detalle)) return detalle.map((entrada) => entrada.msg).join("; ");
+  if (Array.isArray(detalle)) return "Revisa los datos del formulario e inténtalo nuevamente.";
   return mensajeAlternativo;
 }
 

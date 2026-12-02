@@ -7,7 +7,17 @@ export function botonAccion(texto, accion, variante = "secondary") {
   boton.type = "button";
   boton.className = `button small ${variante}`;
   boton.textContent = texto;
-  boton.addEventListener("click", accion);
+  boton.addEventListener("click", async (evento) => {
+    if (boton.disabled) return;
+    boton.disabled = true;
+    boton.setAttribute("aria-busy", "true");
+    try { await accion(evento); }
+    catch (error) { mostrarAviso(error.message, true); }
+    finally {
+      boton.disabled = false;
+      boton.removeAttribute("aria-busy");
+    }
+  });
   return boton;
 }
 
@@ -73,6 +83,8 @@ let temporizadorAviso;
 export function mostrarAviso(mensaje, esError = false) {
   aviso.textContent = mensaje;
   aviso.classList.toggle("error-toast", esError);
+  aviso.setAttribute("role", esError ? "alert" : "status");
+  aviso.setAttribute("aria-live", esError ? "assertive" : "polite");
   aviso.hidden = false;
   window.clearTimeout(temporizadorAviso);
   temporizadorAviso = window.setTimeout(() => { aviso.hidden = true; }, 4200);

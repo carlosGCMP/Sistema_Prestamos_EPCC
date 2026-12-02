@@ -1,4 +1,5 @@
-import { mostrarEstado, pedirConfirmacion, botonAccion, agregarCelda, nombresRoles, mostrarAviso } from "./interfaz.js?v=16";
+import { mostrarErrorFormulario } from "./formularios.js?v=17";
+import { mostrarEstado, pedirConfirmacion, botonAccion, agregarCelda, nombresRoles, mostrarAviso } from "./interfaz.js?v=17";
 
 export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActual, actualizarCuenta, abrirSeguimiento }) {
   async function cargarPersonas() {
@@ -84,6 +85,7 @@ export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActua
     formulario.addEventListener("submit", async (evento) => {
       evento.preventDefault();
       const boton = formulario.querySelector('[type="submit"]');
+      if (boton.disabled) return;
       boton.disabled = true;
       try {
         const cambios = Object.fromEntries(new FormData(formulario));
@@ -101,7 +103,7 @@ export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActua
           mostrarAviso("Cambios guardados. Pulsa Actualizar para recargar la vista.", true);
         });
       } catch (error) {
-        document.querySelector("#profile-message").textContent = error.message;
+        mostrarErrorFormulario(formulario, document.querySelector("#profile-message"), error);
       } finally { boton.disabled = false; }
     });
   }

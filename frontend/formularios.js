@@ -1,4 +1,4 @@
-import { mostrarAviso } from "./interfaz.js?v=16";
+import { mostrarAviso } from "./interfaz.js?v=17";
 
 export function indicarProcesamiento(boton, procesando) {
   if (procesando) {
@@ -9,10 +9,80 @@ export function indicarProcesamiento(boton, procesando) {
     delete boton.dataset.textoAnterior;
   }
   boton.disabled = procesando;
+  boton.setAttribute("aria-busy", String(procesando));
 }
 
 export function leerAccesorios(valor) {
   return String(valor ?? "").split(",").map((accesorio) => accesorio.trim()).filter(Boolean);
+}
+
+let secuencia = 0;
+const mensajes = new WeakMap();
+const alias = { delivered_condition: "condicion_entrega", origin_reservation_id: "reservation_id", due_at: "due_date" };
+
+function limpiarCampo(campo) {
+  const mensaje = mensajes.get(campo);
+  if (!mensaje) return;
+  const ids = (campo.getAttribute("aria-describedby") || "").split(/\s+/).filter((id) => id && id !== mensaje.id);
+  if (ids.length) campo.setAttribute("aria-describedby", ids.join(" "));
+  else campo.removeAttribute("aria-describedby");
+  campo.removeAttribute("aria-invalid");
+  mensaje.remove();
+  mensajes.delete(campo);
+}
+
+function errorCampo(campo, texto) {
+  limpiarCampo(campo);
+  const ayuda = document.createElement("small");
+  ayuda.id = "campo-error-" + (++secuencia);
+  ayuda.className = "field-error";
+  ayuda.textContent = texto;
+  campo.after(ayuda);
+  campo.setAttribute("aria-invalid", "true");
+  campo.setAttribute("aria-describedby", [campo.getAttribute("aria-describedby"), ayuda.id].filter(Boolean).join(" "));
+  mensajes.set(campo, ayuda);
+}
+
+function detalleValidacion(campo) {
+  const v = campo.validity;
+  if (v.valueMissing) return campo.matches("select") ? "Selecciona una opción." : "Completa este campo.";
+  if (v.typeMismatch) return "Revisa el formato del dato.";
+  if (v.tooShort) return "Escribe al menos " + campo.minLength + " caracteres.";
+  if (v.tooLong) return "Escribe como máximo " + campo.maxLength + " caracteres.";
+  if (v.rangeUnderflow || v.rangeOverflow) return "Ingresa un valor dentro del rango permitido.";
+  return v.customError ? campo.validationMessage : "Revisa el valor ingresado.";
+}
+
+export function prepararValidacion() {
+  document.addEventListener("invalid", ({ target }) => {
+    if (target.form && target.form.method !== "dialog") errorCampo(target, detalleValidacion(target));
+  }, true);
+  for (const evento of ["input", "change"]) {
+    document.addEventListener(evento, ({ target }) => limpiarCampo(target));
+  }
+  document.addEventListener("reset", ({ target }) => {
+    Array.from(target.elements || []).forEach(limpiarCampo);
+  });
+}
+
+export function mostrarErrorFormulario(formulario, mensaje, error) {
+  const afectados = new Set();
+  for (const detalle of error.detalles || []) {
+    const nombre = detalle.loc?.at(-1);
+    const campo = formulario.elements.namedItem(alias[nombre] || nombre || "");
+    if (!(campo instanceof HTMLElement) || campo.disabled || afectados.has(campo)) continue;
+    errorCampo(campo, detalle.msg.startsWith("Value error, ") ? detalle.msg.slice(13) : detalleValidacion(campo));
+    afectados.add(campo);
+  }
+  const primero = [...formulario.elements].find((campo) => afectados.has(campo) && !campo.closest("[hidden]"));
+  mensaje.textContent = primero ? "Revisa los campos indicados." : error.message;
+  mensaje.hidden = false;
+  mensaje.tabIndex = -1;
+  if (primero) {
+    const detalles = primero.closest("details");
+    if (detalles) detalles.open = true;
+    primero.focus();
+  } else mensaje.focus();
 }
 
 function mensajeFormulario(formulario, boton) {
@@ -43,9 +113,7 @@ export function crearEnvio(solicitarApi) {
       await solicitarApi(ruta, { method: "POST", body: JSON.stringify(datos) });
       formulario.reset();
     } catch (error) {
-      mensaje.textContent = error.message;
-      mensaje.hidden = false;
-      mensaje.focus();
+      mostrarErrorFormulario(formulario, mensaje, error);
       return;
     } finally {
       indicarProcesamiento(boton, false);
