@@ -91,6 +91,49 @@ El archivo `docker-compose.demo.yml` permite una instalación separada en el pue
 5434 y la guía sirve la interfaz en el 8001, sin cambiar tu `.env` ni el Compose normal.
 No ejecutes `bootstrap_admin` en esa instalación: el cargador ya crea el administrador.
 
+### Evaluación con el padrón del curso
+
+Crea una base **local, vacía y separada** con nombre `epcc_eval_*`. Guarda el
+padrón en `data/alumnos.csv` en UTF-8. Ese archivo está excluido de Git.
+Usa códigos y nombres de prueba autorizados. El importador deriva documentos,
+CUI y correos ficticios en lugar de pedir datos sensibles.
+
+```csv
+codigo_estudiante,nombres,apellidos,semestre
+CURSO001,Estudiante Uno,Prueba,8
+```
+
+Con el entorno virtual activo, ejecuta desde la raíz:
+
+```bash
+docker compose -f docker-compose.demo.yml up -d db
+docker compose -f docker-compose.demo.yml exec -T db createdb -U epcc_demo epcc_eval_examen
+export APP_ENV=development
+export DATABASE_URL=postgresql+psycopg://epcc_demo:epcc_demo@127.0.0.1:5434/epcc_eval_examen
+export EPCC_DEMO_PASSWORD='EPCC-Solo-Demo-Cambiar-2026'
+python -m scripts.seed_demo
+python -m uvicorn app.main:app --port 8002
+```
+
+Puedes indicar otra ubicación con `python -m scripts.seed_demo --csv ruta.csv`.
+El comando carga las filas del CSV junto con las cuentas de referencia, cinco docentes,
+dos administrativos, 20 unidades y cinco préstamos abiertos. Repetir el mismo
+padrón sobre la demo intacta conserva los registros y sus claves. Para un padrón
+distinto usa otra base vacía. Las cuentas del CSV usan la clave de entorno y los
+usuarios `clase_...` se pueden consultar en Usuarios o en la tabla `cuenta`.
+Las cuentas de referencia conservan las claves públicas de la
+[guía de datos demo](docs/datos-demo.md). Todas se guardan con Argon2id.
+
+### Verificación del frontend
+
+El sistema se ejecuta con FastAPI. Usa Node.js y npm para verificar y copiar los
+recursos estáticos a `dist/`. Los comandos no requieren instalar paquetes.
+
+```bash
+npm run lint
+npm run build
+```
+
 ## Estructura
 
 ```text
@@ -128,5 +171,12 @@ mypy app
 Sin `EPCC_TEST_POSTGRES_URL`, la suite utiliza SQLite en memoria y omite los dos casos de concurrencia que requieren PostgreSQL. Para ejecutarlos o correr la suite completa con PostgreSQL, configura esa variable con una base **temporal y vacía** cuyo nombre empiece por `epcc_test_`. Las pruebas crean y retiran sus propias tablas en esa base. Consulta el [flujo de integración](.github/workflows/validacion.yml) para ver un ejemplo aislado. La suite no requiere Node.js ni un navegador.
 
 ## Documentación
+
+- [Auditoría y cambios de interfaz](docs/ux-audit.md)
+- [Lista de verificación de la evaluación](docs/checklist-evaluacion.md)
+- [Guía paso a paso por rol](docs/guia-funcionamiento.md)
+- [Reglas implementadas de préstamo](docs/politicas-sistema.md)
+- [Capturas de las pantallas](docs/capturas/README.md)
+
 
 Para presentar el sistema, abre la [guía del tercer examen](docs/20-guia-entrega-examen-final.md). Comienza por [políticas y guía de uso](docs/13-politicas-y-guia-de-uso.md) o por el [índice de documentación](docs/README.md). Los planes básicos y documentos de incrementos anteriores se conservan como referencias históricas, no como descripción de funciones pendientes actuales.
