@@ -14,9 +14,9 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
   };
   const nombres = {
     DISPONIBLE: "Disponible", PRESTADA: "Prestada", MANTENIMIENTO: "Mantenimiento",
-    BAJA: "De baja", PENDIENTE: "Pendiente", CONFIRMADA: "Confirmada",
+    BAJA: "De baja", PENDIENTE: "Solicitada", CONFIRMADA: "Confirmada",
     RECHAZADA: "Rechazada", CANCELADA: "Cancelada", ATENDIDA: "Atendida",
-    VENCIDA: "Vencida", ACTIVO: "Activo", VENCIDO: "Vencido",
+    VENCIDA: "Vencida", ACTIVO: "Prestado", VENCIDO: "Vencido",
     POR_INICIAR: "Por iniciar", EN_CURSO: "En curso", SIN_ENTREGA: "Terminada sin entrega",
     SIN_REVISION: "Vencida sin revisión",
     DEVUELTO: "Devuelto", CERRADO_POR_PERDIDA: "Cerrado por pérdida",
@@ -58,7 +58,7 @@ export function crearReportes({ solicitarApi, esAdministrador }) {
       for (const [clave, lista] of Object.entries(grupos)) {
         mostrarEstados(lista, datos[clave]);
       }
-      fecha.textContent = `Actualizado: ${new Date(datos.generado_en).toLocaleString("es-PE", { timeZone: "America/Lima" })}`;
+      fecha.textContent = `Actualizado: ${mostrarFechaLima(datos.generado_en)}`;
     } catch (problema) {
       error.textContent = `No se pudo actualizar el resumen. ${problema.message}`;
       error.hidden = false;

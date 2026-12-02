@@ -1,7 +1,7 @@
 import { crearEnvio, indicarProcesamiento, prepararValidacion } from "./formularios.js?v=17";
 import { crearInventario } from "./inventario.js?v=17";
 import { crearPrestamos } from "./prestamos.js?v=17";
-import { crearReportes } from "./reportes.js?v=17";
+import { crearReportes } from "./reportes.js?v=19";
 import { crearReservas } from "./reservas.js?v=17";
 import { crearSanciones } from "./sanciones.js?v=17";
 import { crearSolicitud } from "./solicitud-reserva.js?v=17";
