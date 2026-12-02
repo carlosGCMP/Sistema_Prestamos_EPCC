@@ -1,0 +1,9 @@
+{
+  "name": "prestamos-epcc-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node scripts/frontend.mjs lint",
+    "build": "node scripts/frontend.mjs build"
+  }
+}
