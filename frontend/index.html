@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#163b35">
   <title>Sistema de Préstamos EPCC</title>
   <link rel="stylesheet" href="/tokens.css?v=20">
-  <link rel="stylesheet" href="/styles.css?v=20">
+  <link rel="stylesheet" href="/styles.css?v=24">
   <link rel="stylesheet" href="/layout.css?v=21">
   <link rel="stylesheet" href="/reportes.css?v=22">
   <link rel="stylesheet" href="/acceso.css?v=21">
-  <link rel="stylesheet" href="/pantallas.css?v=23">
+  <link rel="stylesheet" href="/pantallas.css?v=24">
   <script type="module" src="/aplicacion.js?v=22"></script>
 </head>
 <body>
@@ -299,7 +299,7 @@
         </div>
         <p class="muted">Consulta los préstamos y su fecha de devolución.</p>
 
-        <section class="panel admin-only" id="loan-create-panel">
+        <section class="panel editor-panel admin-only" id="loan-create-panel">
           <div class="panel-heading"><div><h2>Registrar nuevo préstamo</h2><p>Selecciona una reserva confirmada para iniciar el préstamo.</p></div></div>
           <form id="loan-form" class="reservation-form">
             <label class="wide-field">Reserva confirmada<select name="reservation_id" required></select></label>
@@ -323,13 +323,15 @@
           </form>
         </section>
 
-        <section class="panel">
+        <section class="panel directory-panel loan-history">
           <div class="panel-heading"><div><h2 id="loans-heading">Préstamos y devoluciones</h2><p>Estado de cada préstamo y acciones disponibles.</p></div></div>
+          <div class="loan-toolbar">
           <p id="loans-queue" role="status"></p>
           <label class="filter-field">Ver préstamos<select id="loans-filter">
             <option value="">Todos</option><option value="ABIERTOS">Por recibir</option>
             <option value="VENCIDO">Atrasados</option><option value="DEVUELTO">Devueltos</option>
           </select></label>
+          </div>
           <div class="table-wrap">
             <table>
               <thead><tr>

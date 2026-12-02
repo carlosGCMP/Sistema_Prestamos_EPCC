@@ -216,3 +216,21 @@ tbody tr:hover, tbody tr:focus-within { background: var(--surface-soft); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Los iconos son decorativos. El texto indica el estado. */
+.badge {
+  --estado-icono: url("/icons/circle-check.svg");
+}
+.badge:is(.pending,.confirmed,.loaned,.returned,.overdue,.available,.lost,.retired,.rejected,.cancelled)::before {
+  content: "";
+  inline-size: .9rem;
+  block-size: .9rem;
+  flex: 0 0 auto;
+  background: currentColor;
+  mask: var(--estado-icono) center / contain no-repeat;
+}
+.badge.pending { --estado-icono: url("/icons/clock.svg"); }
+.badge.confirmed { --estado-icono: url("/icons/calendar-check.svg"); }
+.badge.loaned { --estado-icono: url("/icons/box.svg"); }
+.badge.returned { --estado-icono: url("/icons/rotate-ccw.svg"); }
+.badge:is(.overdue,.lost,.retired,.rejected,.cancelled) { --estado-icono: url("/icons/circle-alert.svg"); }
