@@ -7,9 +7,9 @@
   <title>Sistema de Préstamos EPCC</title>
   <link rel="stylesheet" href="/tokens.css?v=20">
   <link rel="stylesheet" href="/styles.css?v=20">
-  <link rel="stylesheet" href="/layout.css?v=20">
+  <link rel="stylesheet" href="/layout.css?v=21">
   <link rel="stylesheet" href="/reportes.css?v=2">
-  <script type="module" src="/aplicacion.js?v=19"></script>
+  <script type="module" src="/aplicacion.js?v=20"></script>
 </head>
 <body>
 
@@ -18,6 +18,7 @@
     <p class="eyebrow">EPCC · UNSA</p>
     <h1>Sistema de Préstamos</h1>
     <p class="muted">Ingresa con tu cuenta institucional para continuar.</p>
+    <button type="button" class="button quiet" data-theme-toggle aria-pressed="false"><span class="icon theme-icon" aria-hidden="true"></span><span class="theme-label">Tema oscuro</span></button>
     <form id="login-form" class="form-stack">
       <label>Usuario <input name="username" autocomplete="username" required></label>
       <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
@@ -31,36 +32,42 @@
   <a href="#contenido" class="skip-link">Saltar al contenido</a>
 
   <header class="topbar">
-    <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true">EP</span>
-      <span><strong>Préstamos EPCC</strong><small>Gestión de bienes</small></span>
-    </a>
-    <div class="account-menu">
-      <span id="account-name" class="account-name"></span>
-      <button id="logout-button" class="button quiet" type="button">Cerrar sesión</button>
-    </div>
-  </header>
-
-  <div class="workspace">
-    <aside class="sidebar">
-      <p class="eyebrow">MÓDULOS</p>
-      <nav class="main-nav" aria-label="Módulos">
-        <button class="nav-link active" data-view="inventory-view" type="button">Inventario</button>
-        <button class="nav-link" data-view="reservations-view" type="button">Reservas</button>
-        <button class="nav-link" data-view="loans-view" type="button">Préstamos</button>
-        <button class="nav-link admin-only" data-view="people-view" type="button" hidden>Usuarios</button>
-        <button class="nav-link admin-only" data-view="reports-view" type="button" hidden>Reportes</button>
-        <button class="nav-link" data-view="sanctions-view" type="button">Sanciones</button>
-      </nav>
-      <div class="sidebar-note" role="status"><span id="api-status-dot" class="status-dot"></span><span id="api-status">Comprobando conexión…</span></div>
-    </aside>
-
-    <main class="content" id="contenido" tabindex="-1">
+    <div class="topbar-leading">
+      <button type="button" class="button quiet icon-button" id="menu-modulos" aria-controls="barra-modulos" aria-expanded="true" aria-label="Contraer menú de módulos"><span class="icon menu-icon" aria-hidden="true"></span></button>
       <nav class="breadcrumb" aria-label="Ruta de navegación">
         <a href="#inventory-view" id="breadcrumb-home">Inventario</a>
         <span id="breadcrumb-separator" aria-hidden="true">/</span>
         <span id="breadcrumb-current" aria-current="page"></span>
       </nav>
+    </div>
+    <details id="menu-cuenta" class="account-menu">
+      <summary><span class="icon" style="--icon: url('/icons/users-round.svg')" aria-hidden="true"></span><span id="account-short">Mi cuenta</span><span class="icon account-chevron" aria-hidden="true"></span></summary>
+      <div class="account-panel">
+        <p id="account-name" class="account-name"></p>
+        <button type="button" class="button quiet" data-theme-toggle aria-pressed="false"><span class="icon theme-icon" aria-hidden="true"></span><span class="theme-label">Tema oscuro</span></button>
+        <button id="logout-button" class="button quiet" type="button"><span class="icon" style="--icon: url('/icons/log-out.svg')" aria-hidden="true"></span>Cerrar sesión</button>
+      </div>
+    </details>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" id="barra-modulos">
+      <a class="brand" href="/" aria-label="EPCC UNSA · Préstamos">
+        <span class="brand-mark" aria-hidden="true">EP</span>
+        <span class="rail-text"><strong>EPCC</strong><small>Préstamos · UNSA</small></span>
+      </a>
+      <nav class="main-nav" aria-label="Módulos">
+        <button class="nav-link active" data-view="inventory-view" type="button" title="Inventario"><span class="icon" style="--icon: url('/icons/package.svg')" aria-hidden="true"></span><span class="rail-text">Inventario</span></button>
+        <button class="nav-link" data-view="reservations-view" type="button" title="Reservas"><span class="icon" style="--icon: url('/icons/calendar-check.svg')" aria-hidden="true"></span><span class="rail-text">Reservas</span></button>
+        <button class="nav-link" data-view="loans-view" type="button" title="Préstamos"><span class="icon" style="--icon: url('/icons/arrow-left-right.svg')" aria-hidden="true"></span><span class="rail-text">Préstamos</span></button>
+        <button class="nav-link admin-only" data-view="people-view" type="button" hidden title="Usuarios"><span class="icon" style="--icon: url('/icons/users-round.svg')" aria-hidden="true"></span><span class="rail-text">Usuarios</span></button>
+        <button class="nav-link admin-only" data-view="reports-view" type="button" hidden title="Reportes"><span class="icon" style="--icon: url('/icons/chart-no-axes-combined.svg')" aria-hidden="true"></span><span class="rail-text">Reportes</span></button>
+        <button class="nav-link" data-view="sanctions-view" type="button" title="Sanciones"><span class="icon" style="--icon: url('/icons/shield-alert.svg')" aria-hidden="true"></span><span class="rail-text">Sanciones</span></button>
+      </nav>
+      <div class="sidebar-note" role="status"><span id="api-status-dot" class="status-dot"></span><span id="api-status" class="rail-text">Comprobando conexión…</span></div>
+    </aside>
+
+    <main class="content" id="contenido" tabindex="-1">
       <p class="view-feedback" id="view-feedback" role="status"></p>
 
 <!-- REPORTES -->

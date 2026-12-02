@@ -1,3 +1,4 @@
+import { prepararPresentacion } from "./presentacion.js?v=20";
 import { crearEnvio, indicarProcesamiento, prepararValidacion } from "./formularios.js?v=17";
 import { crearInventario } from "./inventario.js?v=17";
 import { crearPrestamos } from "./prestamos.js?v=17";
@@ -21,6 +22,7 @@ let cuentaEnSesion = null;
 let versionCarga = 0;
 const limpiarTablas = prepararTablas();
 prepararValidacion();
+prepararPresentacion();
 
 function esAdministrador() {
   return cuentaEnSesion?.is_admin === true;
