@@ -8,7 +8,9 @@ Están habilitados usuarios, catálogo e inventario, reservas, políticas, prés
 
 El recorrido es **solicitar reserva → confirmar → entregar → devolver**. Se aplican siete políticas: cuentas activas, bienes disponibles, máximo inicial de **2 bienes simultáneos por persona y tipo**, duración de **3 días corridos para estudiantes y 7 para docentes**, sin cruces, aprobación administrativa sin autoconfirmación y cancelación controlada. Las políticas se publican por versiones; las reservas confirmadas y los préstamos conservan las condiciones aprobadas.
 
-La vinculación académica permite registrar manualmente períodos, información académica y matrículas. Sanciones registra advertencias y bloqueos de nuevas reservas con motivo, apelación y resolución. Las condiciones de acceso y el horario, de lunes a viernes en hora de Lima, se explican en la [guía de políticas y uso](docs/13-politicas-y-guia-de-uso.md).
+La vinculación académica permite registrar manualmente períodos, información académica y matrículas. Sanciones registra advertencias y bloqueos de nuevas reservas con motivo, apelación y resolución.
+
+La rama `test/atencion-24h` permite reservar, entregar y devolver a cualquier hora, todos los días (Lima). Para un ensayo local, usa una base de pruebas separada. En **Reservas**, elige **Varios días u hora exacta** para indicar la primera hora permitida por la anticipación mínima (15 minutos por defecto). Confirma como administrador antes del inicio y actualiza al comenzar el turno para registrar la entrega. Consulta la [guía de políticas y uso](docs/13-politicas-y-guia-de-uso.md).
 
 Reportes reúne totales, estados y seguimiento de reservas y préstamos por persona o unidad. Para probar el conjunto de módulos y consultar las decisiones de esta rama, abre la [guía de consolidación](docs/17-consolidacion-implementada.md).
 
