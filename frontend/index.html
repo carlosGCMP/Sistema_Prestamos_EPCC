@@ -11,7 +11,8 @@
   <link rel="stylesheet" href="/reportes.css?v=22">
   <link rel="stylesheet" href="/acceso.css?v=21">
   <link rel="stylesheet" href="/pantallas.css?v=26">
-  <script type="module" src="/aplicacion.js?v=26"></script>
+  <link rel="stylesheet" href="/errores.css?v=27">
+  <script type="module" src="/aplicacion.js?v=27"></script>
 </head>
 <body>
 
@@ -35,6 +36,11 @@
       <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
       <button class="button primary" type="submit">Iniciar sesión</button>
     </form>
+    <aside class="maintenance" data-maintenance role="status" hidden>
+        <span class="icon maintenance-icon" aria-hidden="true"></span>
+        <div><strong>Servicio en mantenimiento</strong><p>El sistema no está disponible temporalmente. Vuelve a comprobar la conexión en unos minutos.</p></div>
+        <button class="button secondary" type="button" data-check-connection>Comprobar conexión</button>
+      </aside>
     <p id="login-error" class="feedback error" role="alert" tabindex="-1" hidden></p>
   </section>
   </div>
@@ -80,6 +86,11 @@
     </aside>
 
     <main class="content" id="contenido" tabindex="-1">
+      <aside class="maintenance" data-maintenance role="status" hidden>
+        <span class="icon maintenance-icon" aria-hidden="true"></span>
+        <div><strong>Servicio en mantenimiento</strong><p>El sistema no está disponible temporalmente. Vuelve a comprobar la conexión en unos minutos.</p></div>
+        <button class="button secondary" type="button" data-check-connection>Comprobar conexión</button>
+      </aside>
       <p class="view-feedback" id="view-feedback" role="status"></p>
 
 <!-- REPORTES -->
@@ -576,6 +587,7 @@
   </dialog>
   <dialog id="error-dialog" class="modal" aria-labelledby="error-title" aria-describedby="error-detail">
     <form class="modal-contenido" method="dialog">
+      <div class="error-symbol" aria-hidden="true"><span class="icon"></span></div>
       <h2 id="error-title">No se pudo abrir</h2>
       <p id="error-detail"></p>
       <div class="modal-acciones"><button type="submit" class="button primary">Volver a la pantalla</button></div>

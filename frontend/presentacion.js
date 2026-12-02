@@ -3,11 +3,7 @@ const barraGuardada = "epcc_barra_reducida";
 const temaSistema = matchMedia("(prefers-color-scheme: dark)");
 const pantallaCompacta = matchMedia("(max-width: 900px)");
 
-export function prepararPresentacion() {
-  const app = document.querySelector("#app-view");
-  const menu = document.querySelector("#menu-modulos");
-  const perfil = document.querySelector("#menu-cuenta");
-
+export function prepararTema() {
   function aplicarTema() {
     const oscuro = (localStorage.getItem(temaGuardado) || (temaSistema.matches ? "oscuro" : "claro")) === "oscuro";
     document.documentElement.dataset.theme = oscuro ? "oscuro" : "claro";
@@ -25,7 +21,13 @@ export function prepararPresentacion() {
   document.querySelectorAll("[data-theme-toggle]").forEach((boton) => boton.addEventListener("click", alternarTema));
   temaSistema.addEventListener("change", aplicarTema);
   aplicarTema();
+}
 
+export function prepararPresentacion() {
+  prepararTema();
+  const app = document.querySelector("#app-view");
+  const menu = document.querySelector("#menu-modulos");
+  const perfil = document.querySelector("#menu-cuenta");
   const usuario = document.querySelector("#account-name");
   const resumen = document.querySelector("#account-short");
   new MutationObserver(() => {

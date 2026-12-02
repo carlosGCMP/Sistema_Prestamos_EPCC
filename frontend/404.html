@@ -5,13 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Página no encontrada · Préstamos EPCC</title>
   <link rel="stylesheet" href="/tokens.css?v=20">
-  <link rel="stylesheet" href="/styles.css?v=20">
+  <link rel="stylesheet" href="/styles.css?v=24">
   <link rel="stylesheet" href="/acceso.css?v=21">
+  <link rel="stylesheet" href="/errores.css?v=27">
+  <script type="module">
+    import { prepararTema } from "/presentacion.js?v=27";
+    prepararTema();
+  </script>
 </head>
 <body>
-  <main class="login-shell">
+  <main class="login-shell error-page">
     <section class="login-card">
-      <p class="eyebrow">Error 404</p>
+      <div class="error-symbol" aria-hidden="true"><span class="icon"></span></div>
+      <p class="eyebrow">Error 404 · Préstamos EPCC</p>
       <h1>Página no encontrada</h1>
       <p class="muted">Revisa la dirección o vuelve al sistema de préstamos.</p>
       <a class="button primary" href="/">Volver al sistema</a>

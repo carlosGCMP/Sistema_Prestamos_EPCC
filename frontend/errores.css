@@ -1,0 +1,33 @@
+.error-page { display: grid; align-content: center; justify-items: center; background: var(--canvas); }
+.error-page .login-card { border-block-start: .25rem solid var(--accent); }
+.error-symbol {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  aspect-ratio: 1;
+  color: var(--red);
+  background: var(--red-soft);
+  border-radius: var(--radius-sm);
+}
+.error-symbol .icon { --icon: url("/icons/archive-x.svg"); --icon-size: 1.5rem; }
+[data-codigo="403"] .error-symbol .icon { --icon: url("/icons/shield-alert.svg"); }
+.error-page .login-card .eyebrow { margin-block: var(--space-4) var(--space-1); }
+.maintenance {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin-block: var(--space-3);
+  border: 1px solid var(--orange);
+  border-radius: var(--radius-md);
+  color: var(--orange);
+  background: var(--orange-soft);
+}
+.maintenance-icon { --icon: url("/icons/wrench.svg"); }
+.login-card .maintenance { grid-template-columns: auto 1fr; }
+.login-card .maintenance button { grid-column: 2; justify-self: start; }
+@media (max-width: 640px) {
+  .maintenance { grid-template-columns: auto 1fr; }
+  .maintenance button { grid-column: 2; justify-self: start; }
+}

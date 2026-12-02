@@ -1,4 +1,4 @@
-import { prepararPresentacion } from "./presentacion.js?v=26";
+import { prepararPresentacion } from "./presentacion.js?v=27";
 import { crearEnvio, indicarProcesamiento, prepararValidacion } from "./formularios.js?v=17";
 import { crearInventario } from "./inventario.js?v=17";
 import { crearPrestamos } from "./prestamos.js?v=17";
@@ -58,10 +58,11 @@ async function solicitarApi(ruta, opciones = {}) {
     if (sesionVencida) {
       cerrarSesion(false, "Tu sesión expiró. Ingresa nuevamente para continuar.");
     }
-    if (respuesta.status === 503) estadoConexion(false);
+    if (respuesta.status === 503) estadoConexion(false, true);
     const mensaje = mensajeDeError(contenido, respuesta.status >= 500 ? "El sistema no pudo completar la operación. Intenta nuevamente." : `La solicitud falló (${respuesta.status}).`);
     if (!vistaAplicacion.hidden && [403, 404].includes(respuesta.status)) {
       const dialogo = document.querySelector("#error-dialog");
+      dialogo.dataset.codigo = String(respuesta.status);
       dialogo.querySelector("h2").textContent = respuesta.status === 403 ? "Acceso denegado" : "Recurso no encontrado";
       dialogo.querySelector("p").textContent = mensaje;
       if (!dialogo.open) dialogo.showModal();
@@ -208,8 +209,9 @@ function abrirSeguimiento(persona, unidad) {
   return reportes.abrir(persona, unidad);
 }
 
-function estadoConexion(disponible) {
-  document.querySelector("#api-status").textContent = disponible ? "Sistema disponible" : "Sistema sin conexión";
+function estadoConexion(disponible, mantenimiento = false) {
+  for (const aviso of document.querySelectorAll("[data-maintenance]")) aviso.hidden = !mantenimiento;
+  document.querySelector("#api-status").textContent = mantenimiento ? "Servicio en mantenimiento" : disponible ? "Sistema disponible" : "Sistema sin conexión";
   document.querySelector("#api-status-dot").classList.toggle("offline", !disponible);
 }
 
@@ -217,7 +219,7 @@ async function verificarConexion() {
   try {
     const respuesta = await fetch("/health/ready", { signal: AbortSignal.timeout(5000) });
     const datos = await respuesta.json();
-    estadoConexion(respuesta.ok && datos.status === "ready");
+    estadoConexion(respuesta.ok && datos.status === "ready", respuesta.status === 503);
   } catch { estadoConexion(false); }
 }
 
@@ -271,6 +273,14 @@ const vistas = {
 
 for (const cerrar of document.querySelectorAll('[data-action="cerrar-modal"]')) {
   cerrar.addEventListener("click", () => cerrar.closest("dialog").close());
+}
+
+for (const boton of document.querySelectorAll("[data-check-connection]")) {
+  boton.addEventListener("click", async () => {
+    boton.disabled = true;
+    try { await verificarConexion(); }
+    finally { boton.disabled = false; }
+  });
 }
 
 verificarConexion();
