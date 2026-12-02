@@ -139,7 +139,7 @@ export function crearPrestamos({ solicitarApi, enviarFormularioJson, esAdministr
     const nombres = { ACTIVO: "En préstamo", VENCIDO: "Vencido", DEVUELTO: "Devuelto", CERRADO_POR_PERDIDA: "Cerrado por pérdida" };
     for (const prestamo of resultado.loans) {
       const valores = [prestamo.unit_code];
-      if (esAdministrador()) valores.push(prestamo.applicant_name, prestamo.administrator_name, prestamo.origin_reservation_id);
+      if (esAdministrador()) valores.push(prestamo.applicant_name, prestamo.administrator_name);
       valores.push(mostrarFechaLima(prestamo.starts_at), mostrarFechaLima(prestamo.due_at), nombres[prestamo.state] || prestamo.state);
       if (esAdministrador()) valores.push(`${prestamo.late_minutes} min`);
       const elemento = agregarFila(cuerpo, valores);
