@@ -1,8 +1,3 @@
-/* Acceso */
-.login-shell { min-height: 100dvh; display: grid; place-items: center; padding: var(--space-5); }
-.login-card { width: min(100%, 28rem); }
-.login-card > :is(p, .form-stack, .button) { margin-top: var(--space-3); }
-
 .app-shell { min-height: 100dvh; --rail-actual: var(--rail-width); }
 .app-shell[data-rail="reducido"] { --rail-actual: 4.25rem; }
 .topbar, .workspace { margin-inline-start: var(--rail-actual); }

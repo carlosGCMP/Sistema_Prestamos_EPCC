@@ -9,16 +9,26 @@
   <link rel="stylesheet" href="/styles.css?v=20">
   <link rel="stylesheet" href="/layout.css?v=21">
   <link rel="stylesheet" href="/reportes.css?v=2">
+  <link rel="stylesheet" href="/acceso.css?v=21">
   <script type="module" src="/aplicacion.js?v=20"></script>
 </head>
 <body>
 
-<main id="login-view" class="login-shell">
+<main id="login-view" class="login-shell login-layout">
+  <aside class="login-identidad" aria-label="Escuela Profesional de Ciencia de la Computación">
+    <div class="login-cubierta">
+      <p class="login-marca">EPCC</p>
+      <div class="login-institucion">
+        <p>Escuela Profesional de<br>Ciencia de la Computación</p>
+        <small>Universidad Nacional de San Agustín de Arequipa</small>
+      </div>
+    </div>
+  </aside>
+  <div class="login-acceso">
   <section class="login-card">
-    <p class="eyebrow">EPCC · UNSA</p>
-    <h1>Sistema de Préstamos</h1>
+    <h1>Préstamos de bienes</h1>
     <p class="muted">Ingresa con tu cuenta institucional para continuar.</p>
-    <button type="button" class="button quiet" data-theme-toggle aria-pressed="false"><span class="icon theme-icon" aria-hidden="true"></span><span class="theme-label">Tema oscuro</span></button>
+    <button type="button" class="button quiet login-tema" data-theme-toggle aria-pressed="false"><span class="icon theme-icon" aria-hidden="true"></span><span class="theme-label">Tema oscuro</span></button>
     <form id="login-form" class="form-stack">
       <label>Usuario <input name="username" autocomplete="username" required></label>
       <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
@@ -26,6 +36,7 @@
     </form>
     <p id="login-error" class="feedback error" role="alert" tabindex="-1" hidden></p>
   </section>
+  </div>
 </main>
 
 <div id="app-view" class="app-shell" hidden>
