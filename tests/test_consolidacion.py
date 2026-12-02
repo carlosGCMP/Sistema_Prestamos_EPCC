@@ -15,7 +15,13 @@ from sqlalchemy.schema import DropIndex
 
 from app.application import catalogo, consultas_prestamos, prestamos, reportes, reservas, usuarios
 from app.infrastructure.base_datos import inicializar_base_datos
-from app.infrastructure.modelos import EstadoReserva, PerfilEstudiante, Reserva, UnidadFisica
+from app.infrastructure.modelos import (
+    EstadoReserva,
+    EventoAuditoria,
+    PerfilEstudiante,
+    Reserva,
+    UnidadFisica,
+)
 from app.infrastructure.modelos_inventario import INDICE_SERIE_UNICA
 
 LUNES = datetime(2026, 11, 23, 14, tzinfo=UTC)
@@ -96,6 +102,7 @@ def test_usuarios_busqueda_edicion_rol_y_proteccion(
     assert [p["id"] for p in filas] == [estudiante]
     id_admin = client.get("/me", headers=admin).json()["id"]
     assert client.post(f"/people/{id_admin}/deactivate", headers=admin).status_code == 409
+    assert client.delete(f"/people/{id_admin}", headers=admin).status_code == 409
 
     editada = client.patch(
         f"/people/{estudiante}",
@@ -124,6 +131,134 @@ def test_usuarios_busqueda_edicion_rol_y_proteccion(
     assert cambio.json()["applicant_id"] == flujo["solicitante"]
     assert client.get("/me", headers=auth(flujo, "estudiante")).status_code == 401
     assert client.get("/reservations", headers=admin).json()[0]["state"] == "CANCELADA"
+    impedimento = client.delete(f"/people/{estudiante}", headers=admin)
+    assert impedimento.status_code == 409
+    assert "historial de reservas" in impedimento.json()["detail"]
+
+
+def test_ciclo_de_cuenta_y_correo_calculado(
+    client: TestClient, flujo_basico: dict[str, str], session_factory: sessionmaker[Session]
+) -> None:
+    admin = auth(flujo_basico)
+    alumno = auth(flujo_basico, "estudiante")
+    credenciales = {"username": "maria-garcia", "password": "clave-personal-prueba"}
+    datos = {
+        "document_type": "DNI",
+        "document_number": "11223347",
+        "first_names": "María Elena",
+        "first_surname": "García",
+        "second_surname": "López",
+        "role": "PERSONAL_ADMINISTRATIVO",
+        "school_affiliation": "EPCC",
+        "start_date": "2026-01-01",
+        **credenciales,
+    }
+    incompleta = client.post(
+        "/people", headers=admin, json={k: v for k, v in datos.items() if k != "second_surname"}
+    )
+    assert incompleta.status_code == 422
+    creada = client.post("/people", headers=admin, json=datos)
+    assert creada.status_code == 201, creada.text
+    assert creada.json()["institutional_email"] == "mgarcial@unsa.edu.pe"
+    duplicada = client.post(
+        "/people",
+        headers=admin,
+        json={**datos, "first_names": "Marta", "document_number": "11223349", "username": "marta"},
+    )
+    assert duplicada.status_code == 409
+    assert "correo institucional calculado ya existe" in duplicada.json()["detail"]
+    id_persona = creada.json()["id"]
+    ruta = f"/people/{id_persona}"
+    cambio = client.patch(
+        f"{ruta}/role",
+        headers=admin,
+        json={"role": "ESTUDIANTE", "cui": "20261249", "semester": 6, "reason": "Nuevo perfil"},
+    )
+    assert cambio.status_code == 200, cambio.text
+    assert cambio.json()["institutional_email"] == "mgarcial@unsa.edu.pe"
+    with session_factory() as sesion:
+        perfil = sesion.get(PerfilEstudiante, int(creada.json()["applicant_id"]))
+        assert perfil is not None and perfil.programa == "Ciencia de la Computación"
+    viejo = client.post("/auth/token", data=credenciales).json()["access_token"]
+    assert client.post(f"{ruta}/activate", headers=alumno).status_code == 403
+    assert client.delete(ruta, headers=alumno).status_code == 403
+    baja = client.post(f"{ruta}/deactivate", headers=admin)
+    assert baja.json()["state"] == "INACTIVA" and baja.json()["account_active"] is False
+    assert client.post("/auth/token", data=credenciales).status_code == 401
+    alta = client.post(f"{ruta}/activate", headers=admin)
+    assert alta.json()["state"] == "ACTIVA" and alta.json()["account_active"] is True
+    assert client.get("/me", headers={"Authorization": f"Bearer {viejo}"}).status_code == 401
+    nuevo = client.post("/auth/token", data=credenciales).json()["access_token"]
+    assert client.get("/me", headers={"Authorization": f"Bearer {nuevo}"}).status_code == 200
+    assert client.delete(ruta, headers=admin).status_code == 204
+    assert client.get("/me", headers={"Authorization": f"Bearer {nuevo}"}).status_code == 401
+    assert client.get(ruta, headers=admin).status_code == 404
+    with session_factory() as sesion:
+        acciones = set(
+            sesion.scalars(
+                select(EventoAuditoria.accion).where(
+                    EventoAuditoria.entidad_id == id_persona,
+                    EventoAuditoria.tipo_entidad == "Persona",
+                )
+            )
+        )
+        assert {"PERSONA_DESACTIVADA", "PERSONA_ACTIVADA", "PERSONA_ELIMINADA"} <= acciones
+
+
+def test_editar_tipo_conserva_relaciones_y_aplica_prestabilidad(
+    client: TestClient, flujo_basico: dict[str, str]
+) -> None:
+    flujo = flujo_basico
+    admin, alumno = auth(flujo), auth(flujo, "estudiante")
+    ruta = f"/inventory/types/{flujo['tipo']}"
+    datos = {"name": "Informática", "lendable": False}
+    assert client.patch(ruta, headers=alumno, json=datos).status_code == 403
+    tipo = client.patch(ruta, headers=admin, json=datos)
+    assert tipo.status_code == 200, tipo.text
+    assert tipo.json() == {"id": flujo["tipo"], "active": True, **datos}
+    categorias = client.get("/inventory/categories", headers=admin).json()
+    assert any(
+        c["id"] == flujo["categoria"] and c["item_type_id"] == flujo["tipo"] for c in categorias
+    )
+    assert (
+        client.post("/reservations", headers=alumno, json=datos_reserva(flujo)).status_code == 409
+    )
+    assert (
+        client.patch(ruta, headers=admin, json={"lendable": True}).json()["name"] == "Informática"
+    )
+    assert (
+        client.post("/reservations", headers=alumno, json=datos_reserva(flujo)).status_code == 201
+    )
+
+
+def test_historial_sanciones_por_persona(
+    client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flujo = flujo_basico
+    admin, alumno = auth(flujo), auth(flujo, "estudiante")
+    prestamos_ids = [entregar(client, flujo, monkeypatch)]
+    unidad = registrar_otra_unidad(client, flujo)
+    prestamos_ids.append(entregar(client, {**flujo, "unidad": unidad}, monkeypatch))
+    for prestamo_id in prestamos_ids:
+        respuesta = client.post(
+            "/sanctions",
+            headers=admin,
+            json={
+                "prestamo_id": prestamo_id,
+                "tipo": "ADVERTENCIA",
+                "motivo": "Demora de prueba",
+            },
+        )
+        assert respuesta.status_code == 201, respuesta.text
+    titular = {"person_id": flujo["persona"]}
+    para_admin = client.get("/sanctions", headers=admin, params=titular)
+    para_alumno = client.get("/sanctions", headers=alumno, params=titular)
+    assert [s["prestamo_id"] for s in para_admin.json()] == prestamos_ids[::-1]
+    assert [s["id"] for s in para_admin.json()] == [s["id"] for s in para_alumno.json()]
+    otro = {"person_id": client.get("/me", headers=admin).json()["id"]}
+    assert client.get("/sanctions", headers=alumno, params=otro).status_code == 403
+    assert client.get("/sanctions", headers=admin, params=otro).json() == []
+    assert client.delete(f"/people/{flujo['persona']}", headers=admin).status_code == 409
 
 
 def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
@@ -450,10 +585,9 @@ def test_registro_estudiantil_con_cui_y_codigo_alternativo_opcional(
             "document_type": "DNI",
             "document_number": "77889900",
             "first_names": "Estudiante",
-            "last_names": "Prueba",
-            "institutional_email": "registro@example.test",
+            "first_surname": "De la Prueba",
+            "second_surname": "López",
             "role": "ESTUDIANTE",
-            "program": "Ciencia de la Computación",
             "semester": 8,
             "school_affiliation": "EPCC",
             "start_date": "2026-01-01",
@@ -463,9 +597,11 @@ def test_registro_estudiantil_con_cui_y_codigo_alternativo_opcional(
     )
     assert alta.status_code == 201, alta.text
     assert alta.json()["cui"] == "20268888"
+    assert alta.json()["institutional_email"] == "edelapruebal@unsa.edu.pe"
     with session_factory() as sesion:
         perfil = sesion.get(PerfilEstudiante, int(alta.json()["applicant_id"]))
         assert perfil is not None and perfil.codigo_universitario == (codigo or "20268888")
+        assert perfil.programa == "Ciencia de la Computación"
 
 
 def test_baja_resuelve_la_reserva_en_curso_sin_entrega(
@@ -590,8 +726,8 @@ def test_confirmaciones_concurrentes(client: TestClient, flujo_basico: dict[str,
             "document_type": "DNI",
             "document_number": "11223345",
             "first_names": "Silvia",
-            "last_names": "Docente",
-            "institutional_email": "docente@example.test",
+            "first_surname": "Docente",
+            "second_surname": "Prueba",
             "role": "DOCENTE",
             "school_affiliation": "EPCC",
             "start_date": LUNES.date().isoformat(),

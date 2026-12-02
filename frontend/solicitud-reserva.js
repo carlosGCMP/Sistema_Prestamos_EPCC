@@ -38,13 +38,14 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
   async function cargarBienes() {
     const carga = ++cargaCatalogo;
     const [unidades, tipos, categorias, horario] = await Promise.all([
-      solicitarApi("/inventory/units?state=DISPONIBLE&limit=500"),
+      solicitarApi("/inventory/units?state=DISPONIBLE&active_only=true&limit=500"),
       solicitarApi("/inventory/types"),
       solicitarApi("/inventory/categories"),
       solicitarApi("/reservations/timing"),
     ]);
     if (carga !== cargaCatalogo) return;
     campos.custom_minutes.min = horario.min_duration_minutes;
+    campos.custom_minutes.max = horario.max_same_day_minutes;
     ayudaHorario.textContent = `Solicita con ${horario.min_advance_minutes} minutos de anticipación. Tiempo de uso mínimo: ${horario.min_duration_minutes} minutos.`;
     const categoriasActivas = new Map(categorias.filter((categoria) => categoria.active)
       .map((categoria) => [categoria.id, categoria.name]));
@@ -52,7 +53,8 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
     const elegido = bienes.find((unidad) => unidad.item_card_id === campos.item_card_id.value);
     bienes = unidades.filter((unidad) => reservables.has(unidad.item_type_id) && categoriasActivas.has(unidad.category_id))
       .map((unidad) => ({ ...unidad, category_name: categoriasActivas.get(unidad.category_id) }));
-    if (elegido && !bienes.some((unidad) => unidad.id === elegido.id)) bienes.push(elegido);
+    if (elegido && reservables.has(elegido.item_type_id) && categoriasActivas.has(elegido.category_id)
+      && !bienes.some((unidad) => unidad.id === elegido.id)) bienes.push(elegido);
     mostrarBienes();
   }
 

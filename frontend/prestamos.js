@@ -137,11 +137,11 @@ export function crearPrestamos({ solicitarApi, enviarFormularioJson, esAdministr
     cuerpo.replaceChildren();
     for (const prestamo of resultado.loans) {
       const valores = [prestamo.unit_code];
-      if (esAdministrador()) valores.push(prestamo.applicant_name, prestamo.administrator_name);
+      if (esAdministrador()) valores.push(prestamo.applicant_name);
       valores.push(mostrarFechaLima(prestamo.starts_at), mostrarFechaLima(prestamo.due_at), "");
       if (esAdministrador()) valores.push(`${prestamo.late_minutes} min`);
       const elemento = agregarFila(cuerpo, valores);
-      mostrarEstado(elemento.cells[esAdministrador() ? 5 : 3], prestamo.state);
+      mostrarEstado(elemento.cells[esAdministrador() ? 4 : 3], prestamo.state);
       const acciones = agregarCelda(elemento, "");
       if (esAdministrador() && ["ACTIVO", "VENCIDO"].includes(prestamo.state)) {
         acciones.append(boton("Devolver", () => abrirDevolucion(prestamo)));

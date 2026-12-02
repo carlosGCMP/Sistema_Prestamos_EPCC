@@ -15,7 +15,7 @@ Resumen de la implementación. Las reglas de la demo corresponden al proyecto y 
 
 ## Reglas operativas de la rama
 
-- Los extremos de una reserva deben caer de lunes a viernes, de 09:00 a 18:00, hora de Lima. Medir la duración en horas corridas permite que un intervalo abarque un fin de semana entre dos extremos válidos. La entrega debe estar dentro del intervalo aprobado y su vencimiento debe respetar el horario. La devolución registrada también respeta el horario.
+- Los extremos de una reserva deben caer de lunes a viernes, de 07:00 a 19:00, hora de Lima. Medir la duración en horas corridas permite que un intervalo abarque un fin de semana entre dos extremos válidos. La entrega debe estar dentro del intervalo aprobado y su vencimiento debe respetar el horario. La devolución registrada también respeta el horario.
 - Las reglas iniciales permiten hasta dos bienes simultáneos por persona y tipo, 72 horas para estudiantes y 168 para docentes. El servidor comprueba las cuentas activas y aplica las restricciones vigentes o programadas que ya existían.
 - Para una confirmación, un intervalo ocupa la unidad desde el inicio inclusive hasta el fin exclusivo. Así, terminar a las 11:00 permite otra reserva que empiece a las 11:00. Un préstamo abierto sigue ocupando la unidad después de su vencimiento.
 - Dos personas pueden solicitar la misma unidad mientras ambas solicitudes estén pendientes. La primera confirmación válida compromete el intervalo. Una confirmación que se cruce devuelve un conflicto y conserva su estado pendiente para que administración decida qué hacer.

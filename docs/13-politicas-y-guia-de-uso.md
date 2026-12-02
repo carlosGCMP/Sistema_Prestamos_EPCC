@@ -34,7 +34,7 @@ que empieza a las 10:00. Un préstamo vencido sigue ocupando cupo hasta la devol
 | Estudiante | **3 días corridos: 72 horas** |
 | Docente o profesor | **7 días corridos: 168 horas** |
 
-El inicio y el fin deben caer de lunes a viernes, entre las 09:00 y las 18:00
+El inicio y el fin deben caer de lunes a viernes, entre las 07:00 y las 19:00
 (hora de Lima, ambos límites incluidos). El plazo sigue contando días corridos:
 por ejemplo, de viernes a las 16:00 a lunes a las 16:00 transcurren 72 horas.
 La entrega, el vencimiento indicado al entregar y la devolución se validan

@@ -61,8 +61,8 @@ def test_nombre_correcto_con_ids_distintos_y_privacidad_de_reservas(
             "document_type": "DNI",
             "document_number": "33334444",
             "first_names": "María Elena",
-            "last_names": "Pérez Gómez",
-            "institutional_email": "docente@example.test",
+            "first_surname": "Pérez",
+            "second_surname": "Gómez",
             "role": "DOCENTE",
             "school_affiliation": "EPCC",
             "start_date": str(datetime.now(UTC).date()),
@@ -88,7 +88,7 @@ def test_nombre_correcto_con_ids_distintos_y_privacidad_de_reservas(
     assert reserva["applicant_id"] == docente.json()["applicant_id"]
     todas = client.get("/reservations", headers=admin).json()
     assert {fila["applicant_name"] for fila in todas} == {
-        "Luis Estudiante",
+        "Luis Estudiante Prueba",
         "María Elena Pérez Gómez",
     }
     propias = client.get("/reservations", headers={"Authorization": token_docente}).json()
@@ -97,7 +97,7 @@ def test_nombre_correcto_con_ids_distintos_y_privacidad_de_reservas(
     estudiante = client.get(
         "/reservations", headers={"Authorization": flujo_basico["estudiante"]}
     ).json()
-    assert len(estudiante) == 1 and estudiante[0]["applicant_name"] == "Luis Estudiante"
+    assert len(estudiante) == 1 and estudiante[0]["applicant_name"] == "Luis Estudiante Prueba"
     assert "institutional_email" not in propias[0]
     assert "password" not in propias[0]
 
@@ -112,4 +112,4 @@ def test_el_nombre_se_conserva_al_desactivar_al_solicitante(
     assert respuesta.status_code == 200
     filas = client.get("/reservations", headers=admin).json()
     assert filas[0]["id"] == reserva["id"]
-    assert filas[0]["applicant_name"] == "Luis Estudiante"
+    assert filas[0]["applicant_name"] == "Luis Estudiante Prueba"

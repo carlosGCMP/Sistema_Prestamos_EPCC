@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import case, select
 from sqlalchemy.orm import joinedload
 
-from app.application.comun import ahora
+from app.application.comun import MINUTOS_JORNADA, ahora
 from app.application.esquemas import (
     AnticipacionReserva,
     DecisionReserva,
@@ -49,6 +49,7 @@ def consultar_anticipacion(_actor: ActorAutenticado) -> AnticipacionReserva:
         minutos_anticipacion=minutos,
         duracion_minima_minutos=MINUTOS_MINIMOS_RESERVA,
         inicio_mas_temprano=minimo,
+        duracion_jornada_minutos=MINUTOS_JORNADA,
     )
 
 

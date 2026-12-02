@@ -103,7 +103,7 @@ def test_carga_fuera_del_horario_reserva_el_siguiente_turno(
 ) -> None:
     from app.application import datos_demo, reservas
 
-    instante = datetime(2026, 11, dia, 23, 30, tzinfo=UTC)
+    instante = datetime(2026, 11, dia, 0, 30, tzinfo=UTC) + timedelta(days=1)
     for modulo in (datos_demo, reservas):
         monkeypatch.setattr(modulo, "ahora", lambda: instante)
 
@@ -118,7 +118,7 @@ def test_carga_fuera_del_horario_reserva_el_siguiente_turno(
             .where(UnidadFisica.codigo_inventario == "DEMO-LAP-002")
         )
         assert programada is not None
-        assert programada.inicio == datetime(2026, 11, 23, 14, tzinfo=UTC)
+        assert programada.inicio == datetime(2026, 11, 23, 12, tzinfo=UTC)
 
 
 def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engine) -> None:

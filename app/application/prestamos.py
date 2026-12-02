@@ -209,6 +209,7 @@ def salida_prestamo(
     return PrestamoSalida(
         id=prestamo.id,
         solicitante_id=prestamo.solicitante_id,
+        persona_id=solicitante.persona_id if solicitante else None,
         administrador_id=prestamo.administrador_id,
         unidad_id=prestamo.unidad_id,
         reserva_origen_id=prestamo.reserva_origen_id,

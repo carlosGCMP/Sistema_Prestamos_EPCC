@@ -1,14 +1,14 @@
 import { prepararPresentacion } from "./presentacion.js?v=27";
 import { crearEnvio, indicarProcesamiento, prepararValidacion } from "./formularios.js?v=17";
-import { crearInventario } from "./inventario.js?v=17";
-import { crearPrestamos } from "./prestamos.js?v=17";
+import { crearInventario } from "./inventario.js?v=28";
+import { crearPrestamos } from "./prestamos.js?v=28";
 import { crearReportes } from "./reportes.js?v=22";
 import { crearReservas } from "./reservas.js?v=17";
-import { crearSanciones } from "./sanciones.js?v=17";
-import { crearSolicitud } from "./solicitud-reserva.js?v=17";
+import { crearSanciones } from "./sanciones.js?v=28";
+import { crearSolicitud } from "./solicitud-reserva.js?v=28";
 import { nombresRoles, mostrarAviso } from "./interfaz.js?v=17";
 import { prepararTablas } from "./tablas.js?v=18";
-import { crearUsuarios } from "./usuarios.js?v=17";
+import { crearUsuarios } from "./usuarios.js?v=28";
 
 const claveToken = "epcc_access_token";
 const claveVistaActiva = "epcc_active_view";

@@ -64,6 +64,7 @@ def listar(
     actor: Persona,
     prestamo_id: int | None,
     *,
+    persona_id: int | None = None,
     limite: int,
     desplazamiento: int,
 ) -> list[dict[str, object]]:
@@ -88,10 +89,18 @@ def listar(
         .outerjoin(CumplimientoDeSancion)
     )
     if not actor.es_admin:
+        if persona_id is not None and persona_id != actor.id:
+            raise ErrorCasoUso(403, "Solo puedes consultar tu propio historial de sanciones")
         consulta = consulta.where(Persona.id == actor.id)
+    elif persona_id is not None:
+        consulta = consulta.where(Persona.id == persona_id)
     if prestamo_id is not None:
         consulta = consulta.where(Prestamo.id == prestamo_id)
-    consulta = consulta.order_by(Sancion.id_sancion.desc()).offset(desplazamiento).limit(limite)
+    consulta = (
+        consulta.order_by(Sancion.fecha_sancion.desc(), Sancion.id_sancion.desc())
+        .offset(desplazamiento)
+        .limit(limite)
+    )
     filas = sesion.execute(consulta).all()
     decisiones: dict[str, object] = {}
     ids = [str(fila[0].id_sancion) for fila in filas]

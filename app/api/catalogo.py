@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload
 
 from app.application import catalogo
 from app.application.catalogo import crear_categoria, crear_ficha, crear_tipo_bien, crear_unidad
+from app.application.comun import MINUTOS_JORNADA
 from app.application.esquemas import (
     AltaBienInventario,
     AltaCategoria,
@@ -16,6 +17,7 @@ from app.application.esquemas import (
     AltaUnidad,
     CambioEstadoUnidad,
     CategoriaSalida,
+    EdicionTipoBien,
     FichaBienSalida,
     Identificador,
     TipoBienSalida,
@@ -84,6 +86,16 @@ def listar_tipos(_actor: ActorAutenticado, sesion: SesionPeticion) -> list[TipoB
     return list(sesion.scalars(select(TipoBien).order_by(TipoBien.nombre)).all())
 
 
+@router.patch("/inventory/types/{type_id}", response_model=TipoBienSalida, tags=["catálogo"])
+def modificar_tipo(
+    type_id: Identificador,
+    datos: EdicionTipoBien,
+    actor: ActorAdministrador,
+    sesion: SesionPeticion,
+) -> TipoBien:
+    return catalogo.editar_tipo_bien(sesion, type_id, datos.nombre, datos.prestable, actor)
+
+
 @router.post(
     "/inventory/items",
     response_model=FichaBienSalida,
@@ -106,10 +118,16 @@ def registrar_ficha(
 def listar_fichas(
     _actor: ActorAutenticado, sesion: SesionPeticion, without_unit: bool = False
 ) -> list[FichaBien]:
-    consulta = select(FichaBien).where(FichaBien.activo.is_(True))
+    consulta = (
+        select(FichaBien)
+        .join(Bien)
+        .join(Categoria)
+        .join(TipoBien)
+        .where(FichaBien.activo, Categoria.activo, TipoBien.activo)
+    )
     if without_unit:
         consulta = consulta.where(~FichaBien.unidades.any())
-    return list(sesion.scalars(consulta.order_by(FichaBien.nombre)))
+    return list(sesion.scalars(consulta.order_by(Bien.nombre)))
 
 
 @router.post(
@@ -137,12 +155,13 @@ def listar_unidades(
     search: str | None = Query(default=None, min_length=1, max_length=100),
     state: EstadoUnidad | None = None,
     item_type_id: Identificador | None = None,
+    active_only: bool = False,
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[UnidadPublicaSalida]:
     consulta = select(UnidadFisica).options(
         joinedload(UnidadFisica.ficha).joinedload(FichaBien.bien).joinedload(Bien.categoria)
     )
-    if search or item_type_id is not None:
+    if search or item_type_id is not None or active_only:
         consulta = consulta.join(FichaBien).join(Bien)
     if search:
         texto = f"%{search.strip()}%"
@@ -151,8 +170,14 @@ def listar_unidades(
         )
     if state is not None:
         consulta = consulta.where(UnidadFisica.estado == state)
+    if item_type_id is not None or active_only:
+        consulta = consulta.join(Categoria)
     if item_type_id is not None:
-        consulta = consulta.join(Categoria).where(Categoria.tipo_bien_id == item_type_id)
+        consulta = consulta.where(Categoria.tipo_bien_id == item_type_id)
+    if active_only:
+        consulta = consulta.join(TipoBien).where(
+            FichaBien.activo, Categoria.activo, TipoBien.activo
+        )
     esquema = UnidadSalida if actor.es_admin else UnidadPublicaSalida
     return [
         esquema.model_validate(unidad)
@@ -201,7 +226,7 @@ def consultar_turnos(
     item_card_id: Identificador,
     actor: ActorAutenticado,
     sesion: SesionPeticion,
-    minutes: int = Query(ge=MINUTOS_MINIMOS_RESERVA, le=540),
+    minutes: int = Query(ge=MINUTOS_MINIMOS_RESERVA, le=MINUTOS_JORNADA),
 ) -> list[TurnoReserva]:
     return catalogo.horarios_disponibles(sesion, actor, day, minutes, item_card_id)
 

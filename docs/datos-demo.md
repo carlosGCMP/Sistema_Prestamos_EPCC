@@ -93,6 +93,21 @@ La solicitud pendiente y la reserva docente empiezan el siguiente día hábil.
 La reserva docente dura siete días corridos. El préstamo que sigue abierto puede
 aparecer vencido según su fecha de entrega y el momento en que se consulta.
 
+### Limpiar clasificaciones antiguas de prueba
+
+Con `DATABASE_URL` apuntando a la demo, revisa primero el plan. Después de
+respaldar la base, aplica la limpieza confirmando el destino exacto:
+
+```bash
+python -m app.limpiar_inventario_demo
+python -m app.limpiar_inventario_demo --apply --database epcc_prestamos_demo
+```
+
+La lista explícita incluye `DEMO - Laptops`, `DEMO - Proyectores` y `hola`. Si un
+tipo confirmado tiene bienes o reglas personalizadas se conserva y queda inactivo.
+Las categorías inesperadas se dejan para revisión. Repetir el comando no duplica
+la auditoría ni altera los bienes y préstamos existentes.
+
 ## Recorrido sugerido para evaluar
 
 1. Entrar como `admin`, con contraseña `contra123456`, y revisar Inventario.

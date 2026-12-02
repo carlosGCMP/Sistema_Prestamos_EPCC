@@ -32,8 +32,9 @@ def instante_utc(valor: datetime, campo: str) -> datetime:
 
 
 ZONA_LIMA = ZoneInfo("America/Lima")
-APERTURA = time(9)
-CIERRE = time(18)
+APERTURA = time(7)
+CIERRE = time(19)
+MINUTOS_JORNADA = (CIERRE.hour - APERTURA.hour) * 60 + CIERRE.minute - APERTURA.minute
 
 
 def dentro_del_horario(fecha: datetime) -> bool:
@@ -44,7 +45,9 @@ def dentro_del_horario(fecha: datetime) -> bool:
 def validar_horario_laboral(fecha: datetime, campo: str) -> None:
     if not dentro_del_horario(fecha):
         raise ErrorCasoUso(
-            422, f"{campo}: el horario de atención es de lunes a viernes, 09:00 a 18:00 (Lima)"
+            422,
+            f"{campo}: el horario de atención es de lunes a viernes, "
+            f"{APERTURA:%H:%M} a {CIERRE:%H:%M} (Lima)",
         )
 
 

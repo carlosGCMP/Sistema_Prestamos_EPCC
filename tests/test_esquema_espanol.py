@@ -62,7 +62,6 @@ def test_semestre_de_estudiante_respeta_malla_de_diez_semestres() -> None:
         "username": "estudiante",
         "password": "clave-segura-de-prueba",
         "student_code": "20261234",
-        "program": "Ciencia de la Computación",
     }
     assert AltaPersona(**datos, semestre=10).semestre == 10
     with pytest.raises(ValueError):

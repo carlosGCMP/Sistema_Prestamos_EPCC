@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/acceso.css?v=21">
   <link rel="stylesheet" href="/pantallas.css?v=26">
   <link rel="stylesheet" href="/errores.css?v=27">
-  <script type="module" src="/aplicacion.js?v=27"></script>
+  <script type="module" src="/aplicacion.js?v=28"></script>
 </head>
 <body>
 
@@ -235,6 +235,11 @@
                 <button class="button secondary" type="submit">Crear categoría</button>
               </form>
             </div>
+            <div class="table-wrap"><table aria-label="Tipos de bien">
+              <thead><tr><th>Tipo de bien</th><th>Prestable</th><th>Acciones</th></tr></thead>
+              <tbody id="types-table"></tbody>
+            </table></div>
+            <p id="types-empty" class="empty-state" hidden>No hay tipos de bien activos.</p>
           </details>
           <details id="complete-card" hidden>
             <summary>Completar una ficha sin unidad</summary>
@@ -257,7 +262,7 @@
         </div>
         <section class="panel editor-panel requester-only" id="reservation-create-panel">
           <div class="panel-heading"><div><h2>Solicitar una reserva</h2>
-            <p>Horario de atención de lunes a viernes, 9:00 a. m. a 6:00 p. m. (Lima).</p>
+            <p>Horario de atención de lunes a viernes, de 07:00 a 19:00 (Lima).</p>
             <p id="reservation-timing-help"></p>
           </div></div>
           <form id="reservation-form" class="reservation-form">
@@ -266,7 +271,7 @@
             <p id="availability-limits" class="wide-field" role="status"></p>
             <label data-reservation-mode="day">Día de retiro<input name="day" type="date" required></label>
             <label data-reservation-mode="day">Tiempo de uso<select name="duration"><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="120">2 horas</option><option value="custom">Otra duración</option></select></label>
-            <label id="reservation-custom-duration" hidden>Duración en minutos<input name="custom_minutes" type="number" min="15" max="540" disabled></label>
+            <label id="reservation-custom-duration" hidden>Duración en minutos<input name="custom_minutes" type="number" min="15" max="720" disabled></label>
             <label class="wide-field" data-reservation-mode="day">Horario de retiro y devolución<select name="slot" required disabled></select></label>
             <label data-reservation-mode="range" hidden>Retiro (Lima)<input name="starts_at" type="datetime-local" required disabled></label>
             <label data-reservation-mode="range" hidden>Devolución (Lima)<input name="ends_at" type="datetime-local" required disabled></label>
@@ -348,7 +353,6 @@
               <thead><tr>
                 <th>Unidad</th>
                 <th class="admin-only">Solicitante</th>
-                <th class="admin-only">Administrador</th>
                 <th>Entrega</th><th>Vence</th><th>Estado</th>
                 <th class="admin-only">Retraso</th>
                 <th>Acciones</th>
@@ -399,13 +403,13 @@
             <label>Tipo de documento<select name="document_type" required><option>DNI</option><option>CE</option><option>PASAPORTE</option></select></label>
             <label>Número de documento<input name="document_number" required minlength="2" maxlength="20"></label>
             <label>Nombres<input name="first_names" required maxlength="100"></label>
-            <label>Apellidos<input name="last_names" required maxlength="100"></label>
-            <label>Correo institucional<input name="institutional_email" type="email" required minlength="5" maxlength="150"></label>
+            <label>Primer apellido<input name="first_surname" required maxlength="98" autocomplete="off"></label>
+            <label>Segundo apellido<input name="second_surname" required maxlength="98" autocomplete="off"></label>
+            <label>Correo institucional<input id="person-email-preview" type="email" readonly placeholder="Se calcula con los nombres y apellidos"></label>
             <label>Usuario<input name="username" required minlength="3" maxlength="50" autocomplete="off"></label>
             <label>Contraseña temporal<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
 
             <label class="student-field">CUI del estudiante<input name="cui" minlength="4" maxlength="20" required></label>
-            <label class="student-field">Programa académico<input name="program" value="Ciencia de la Computación" maxlength="100" required></label>
             <label class="student-field">Semestre de avance
               <select name="semester" required>
                 <option value="">Selecciona el semestre (1–10)</option>
@@ -460,9 +464,14 @@
           </form>
         </section>
         <section class="panel directory-panel sanction-history">
-          <div class="panel-heading"><h2>Historial</h2></div>
+          <div class="panel-heading"><div><h2>Historial de sanciones</h2><p class="admin-only" hidden>Al elegir un préstamo se muestra el historial de su titular.</p></div></div>
+          <form id="sanction-people-search" class="filters admin-only" hidden>
+            <label>Buscar por nombre o CUI<input name="search" maxlength="100" type="search"></label>
+            <button class="button secondary" type="submit">Buscar usuario</button>
+            <label>Usuario<select id="sanction-person"><option value="">Todos los usuarios</option></select></label>
+          </form>
           <div class="table-wrap"><table aria-label="Historial de sanciones">
-            <thead><tr><th>Persona</th><th>Ejemplar</th><th>Tipo</th><th>Estado</th><th>Motivo</th><th>Acciones</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Persona</th><th>Préstamo / ejemplar</th><th>Tipo</th><th>Estado</th><th>Motivo</th><th>Acciones</th></tr></thead>
             <tbody id="sanctions-table"></tbody></table></div>
           <p id="sanctions-status" role="status"></p>
           <div id="sanctions-pagination" class="action-row" hidden>
@@ -502,7 +511,7 @@
   <dialog id="modal-devolver" class="modal" aria-labelledby="return-title">
     <form id="return-form" class="modal-contenido">
       <h2 id="return-title">Registrar devolución</h2>
-      <p>La recepción del bien debe haber ocurrido de lunes a viernes, entre las 09:00 y las 18:00 (Lima).</p>
+      <p>La recepción del bien debe haber ocurrido de lunes a viernes, entre las 07:00 y las 19:00 (Lima).</p>
       <label>Condición al devolver<textarea name="condition" rows="2" minlength="2" maxlength="100" required autofocus></textarea></label>
       <p id="return-accessories" class="muted"></p>
       <button id="return-copy" class="button secondary small" type="button">Copiar datos de entrega</button>
@@ -548,7 +557,6 @@
     <form id="role-edit-form" class="compact-form">
       <label>Nuevo rol<select name="role"><option value="ESTUDIANTE">Estudiante</option><option value="DOCENTE">Docente</option><option value="PERSONAL_ADMINISTRATIVO">Personal administrativo</option></select></label>
       <label data-role="ESTUDIANTE">CUI del estudiante<input name="cui" minlength="4" maxlength="20"></label>
-      <label data-role="ESTUDIANTE">Programa<input name="program" maxlength="100"></label>
       <label data-role="ESTUDIANTE">Semestre<input name="semester" type="number" min="1" max="10"></label>
       <details data-role="ESTUDIANTE">
         <summary>Usar otro código universitario</summary>
@@ -562,6 +570,16 @@
       <button class="button primary" type="submit">Guardar rol</button>
     </form>
     <p id="profile-message" role="alert"></p>
+    <form method="dialog"><button class="button secondary">Cerrar</button></form>
+  </dialog>
+  <dialog id="type-editor" class="edit-dialog" aria-labelledby="type-editor-title">
+    <h2 id="type-editor-title">Editar tipo de bien</h2>
+    <form id="type-edit-form" class="compact-form">
+      <label>Nombre<input name="name" required minlength="2" maxlength="100"></label>
+      <label class="checkbox-label"><input name="lendable" type="checkbox"> Se puede reservar</label>
+      <p id="type-edit-message" role="alert" hidden></p>
+      <button class="button primary" type="submit">Guardar tipo</button>
+    </form>
     <form method="dialog"><button class="button secondary">Cerrar</button></form>
   </dialog>
   <dialog id="unit-editor" class="edit-dialog" aria-labelledby="unit-editor-title">

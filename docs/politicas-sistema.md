@@ -3,7 +3,7 @@
 | Regla | Aplicación vigente |
 | --- | --- |
 | Quién solicita | Estudiantes y docentes con persona y cuenta activas, perfil de solicitante y sin bloqueo de reservas activo. |
-| Jornada | Lunes a viernes, de 09:00 a 18:00 en Lima. Se validan retiro y devolución. La duración se cuenta en días corridos. |
+| Jornada | Lunes a viernes, de 07:00 a 19:00 en Lima (`America/Lima`), incluidos ambos límites. Se validan retiro y devolución. La duración se cuenta en días corridos. |
 | Anticipación | 15 minutos de forma predeterminada, configurable con `RESERVATION_LEAD_MINUTES`. El inicio mínimo se redondea hacia el siguiente minuto si hay segundos. La duración mínima es de 15 minutos. |
 | Límites | Hasta 3 días para estudiante, 7 para docente y 2 bienes simultáneos por persona y tipo. Una regla vigente puede reducir el cupo o duración, o denegar el tipo. El cupo suma préstamos abiertos y reservas confirmadas superpuestas. |
 | Disponibilidad | Tipo habilitado, unidad disponible y sin préstamo abierto ni reserva confirmada cruzada. Dos turnos contiguos son compatibles porque se usa `[inicio, fin)`. |

@@ -73,6 +73,28 @@ def crear_tipo_bien(sesion: Session, nombre: str, prestable: bool, actor: Person
     return tipo_bien
 
 
+def editar_tipo_bien(
+    sesion: Session, tipo_id: int, nombre: str | None, prestable: bool | None, actor: Persona
+) -> TipoBien:
+    tipo = sesion.scalar(select(TipoBien).where(TipoBien.id == tipo_id).with_for_update())
+    if tipo is None:
+        raise ErrorCasoUso(404, "Tipo de bien no encontrado")
+    nombre = tipo.nombre if nombre is None else nombre
+    prestable = tipo.prestable if prestable is None else prestable
+    if (tipo.nombre, tipo.prestable) != (nombre, prestable):
+        anterior = {"nombre": tipo.nombre, "prestable": tipo.prestable}
+        tipo.nombre, tipo.prestable = nombre, prestable
+        registrar_auditoria(
+            sesion,
+            actor,
+            "TIPO_BIEN_EDITADO",
+            "TipoDeBien",
+            tipo.id,
+            {"anterior": anterior, "nuevo": {"nombre": nombre, "prestable": prestable}},
+        )
+    return tipo
+
+
 def crear_ficha(sesion: Session, datos: AltaFichaBien, actor: Persona) -> FichaBien:
     categoria = sesion.scalar(
         select(Categoria).where(Categoria.id == datos.categoria_id).with_for_update()
@@ -114,7 +136,12 @@ def crear_ficha(sesion: Session, datos: AltaFichaBien, actor: Persona) -> FichaB
 
 def crear_unidad(sesion: Session, datos: AltaUnidad, actor: Persona) -> UnidadFisica:
     bien = sesion.get(FichaBien, datos.ficha_id)
-    if bien is None or not bien.activo:
+    if (
+        bien is None
+        or not bien.activo
+        or not bien.bien.categoria.activo
+        or not bien.bien.categoria.tipo_bien.activo
+    ):
         raise ErrorCasoUso(404, "Ficha de bien no encontrada o inactiva")
     if sesion.scalar(select(UnidadFisica.id).where(UnidadFisica.ficha_id == bien.id)):
         raise ErrorCasoUso(409, "La ficha ya tiene una unidad física; registra una ficha nueva")

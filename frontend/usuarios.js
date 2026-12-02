@@ -24,30 +24,49 @@ export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActua
       if (registro.state === "ACTIVA") {
         acciones.append(botonAccion("Cambiar rol", () => editar(registro, true)));
       }
-      if (registro.state === "ACTIVA" && registro.id !== personaActual()?.id) {
-        const desactivar = document.createElement("button");
-        desactivar.className = "button small danger";
-        desactivar.type = "button";
-        desactivar.textContent = "Desactivar";
-        desactivar.addEventListener("click", async () => {
-          const confirmado = await pedirConfirmacion(
-            "Desactivar usuario",
-            `¿Desactivar a ${registro.full_name}? Ya no podrá iniciar sesión.`,
-            "Desactivar",
-          );
-          if (!confirmado) return;
-          try {
-            await solicitarApi(`/people/${registro.id}/deactivate`, { method: "POST" });
-            mostrarAviso("La persona fue desactivada.");
-            await cargarPersonas();
-          } catch (error) { mostrarAviso(error.message, true); }
-        });
-        acciones.append(desactivar);
+      if (registro.id !== personaActual()?.id) {
+        const mensaje = document.createElement("p");
+        mensaje.className = "form-message";
+        mensaje.setAttribute("role", "alert");
+        mensaje.hidden = true;
+        const gestionar = (operacion) => cambiarCuenta(registro, operacion, mensaje);
+        if (registro.account_active !== null) {
+          acciones.append(registro.state === "ACTIVA" && registro.account_active
+            ? botonAccion("Desactivar", () => gestionar("desactivar"), "danger")
+            : botonAccion("Activar", () => gestionar("activar")));
+        }
+        acciones.append(botonAccion("Eliminar", () => gestionar("eliminar"), "danger"), mensaje);
       }
       fila.append(acciones);
       cuerpo.append(fila);
     }
     document.querySelector("#people-empty").hidden = personas.length > 0;
+  }
+
+  const operaciones = {
+    activar: { titulo: "Activar", ruta: "/activate", detalle: "Podrá volver a iniciar sesión.", resultado: "Cuenta activada." },
+    desactivar: { titulo: "Desactivar", ruta: "/deactivate", detalle: "Ya no podrá iniciar sesión.", resultado: "Cuenta desactivada." },
+    eliminar: { titulo: "Eliminar", ruta: "", detalle: "Esta acción elimina la cuenta y no se puede deshacer.", resultado: "Cuenta eliminada." },
+  };
+  async function cambiarCuenta(registro, operacion, mensaje) {
+    const { titulo, ruta, detalle, resultado } = operaciones[operacion];
+    if (!await pedirConfirmacion(
+      `${titulo} usuario`, `¿${titulo} a ${registro.full_name}? ${detalle}`, titulo,
+    )) return;
+    mensaje.hidden = true;
+    try {
+      await solicitarApi(`/people/${registro.id}${ruta}`, { method: ruta ? "POST" : "DELETE" });
+    } catch (error) {
+      mensaje.textContent = error.message;
+      mensaje.hidden = false;
+      return;
+    }
+    try {
+      await cargarPersonas();
+      mostrarAviso(resultado);
+    } catch {
+      mostrarAviso(`${resultado} Pulsa Actualizar para recargar la vista.`, true);
+    }
   }
 
   const perfil = document.querySelector("#profile-editor");
@@ -124,7 +143,7 @@ export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActua
         control.required = visible && requeridos.includes(control.name);
       });
     };
-    configurar(".student-field", rol === "ESTUDIANTE", ["cui", "program", "semester"]);
+    configurar(".student-field", rol === "ESTUDIANTE", ["cui", "semester"]);
     configurar(".teacher-field", rol === "DOCENTE", ["teacher_code", "specialty"]);
     configurar(".staff-field", rol === "PERSONAL_ADMINISTRATIVO");
     configurar(".employee-field", rol !== "ESTUDIANTE", ["department", "position"]);
@@ -141,11 +160,28 @@ export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActua
     if (evento.target.value === "ESTUDIANTE") document.querySelector('[name="is_admin"]').checked = false;
   });
   document.querySelector('#person-form [name="role"]').dispatchEvent(new Event("change"));
-  document.querySelector("#person-form").addEventListener("reset", () => {
-    document.querySelector("#person-form .student-field[open]")?.removeAttribute("open");
-    queueMicrotask(() => document.querySelector('#person-form [name="role"]').dispatchEvent(new Event("change")));
+  const altaPersona = document.querySelector("#person-form");
+  const correoPrevio = document.querySelector("#person-email-preview");
+  const camposCorreo = ["first_names", "first_surname", "second_surname"];
+  function mostrarCorreo() {
+    const normalizar = (valor) => valor.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\s'’\-]/g, "");
+    const [nombre, primero, segundo] = camposCorreo.map((campo) => altaPersona.elements[campo].value.trim());
+    const partes = [nombre.split(/\s+/)[0], primero, segundo].map(normalizar);
+    const local = (partes[0][0] || "") + partes[1] + (partes[2][0] || "");
+    correoPrevio.value = partes.every((parte) => /^[a-z]+$/.test(parte)) && local.length <= 64
+      ? `${local}@unsa.edu.pe` : "";
+  }
+  altaPersona.addEventListener("input", ({ target }) => {
+    if (camposCorreo.includes(target.name)) mostrarCorreo();
   });
-  document.querySelector("#person-form").addEventListener("submit", (evento) => {
+  altaPersona.addEventListener("reset", () => {
+    document.querySelector("#person-form .student-field[open]")?.removeAttribute("open");
+    queueMicrotask(() => {
+      altaPersona.elements.role.dispatchEvent(new Event("change"));
+      mostrarCorreo();
+    });
+  });
+  altaPersona.addEventListener("submit", (evento) => {
     evento.preventDefault();
     const formulario = evento.currentTarget;
     const rolElegido = formulario.elements.role.value;
@@ -153,15 +189,14 @@ export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActua
       const registro = Object.fromEntries(datos);
       // Los campos de perfil deshabilitados no viajan en FormData.
       registro.cui = (registro.cui ?? "").trim() || null;
-      registro.first_names = registro.first_names.trim();
-      registro.last_names = registro.last_names.trim();
+      for (const campo of camposCorreo) registro[campo] = registro[campo].trim();
       registro.start_date ||= new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Lima" }).format();
       registro.end_date = registro.end_date || null;
       if (registro.end_date && registro.end_date <= registro.start_date) throw new Error("La fecha de fin debe ser posterior a la fecha de inicio, o quedar vacía.");
       registro.is_admin = rolElegido !== "ESTUDIANTE" && datos.get("is_admin") === "on";
       registro.student_code = registro.student_code?.trim() || null;
       registro.semester = registro.semester ? Number(registro.semester) : null;
-      for (const campo of ["student_code", "program", "teacher_code", "specialty"]) registro[campo] ||= null;
+      for (const campo of ["student_code", "teacher_code", "specialty"]) registro[campo] ||= null;
       return registro;
     }, "Usuario creado.", cargarPersonas);
   });

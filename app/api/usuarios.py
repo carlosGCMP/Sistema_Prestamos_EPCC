@@ -7,15 +7,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import or_, select
 
+from app.application import usuarios
 from app.application.esquemas import (
-    AltaPersona,
     CambioRol,
     EdicionPersona,
     Identificador,
     PersonaSalida,
+    RegistroPersona,
     RespuestaToken,
 )
-from app.application.usuarios import cambiar_rol, crear_persona, desactivar_cuenta, editar_persona
 from app.core.configuracion import obtener_configuracion
 from app.core.seguridad import (
     ActorAdministrador,
@@ -86,9 +86,9 @@ def consultar_mi_perfil(actor: ActorAutenticado) -> Persona:
     operation_id="register_person_people_post",
 )
 def registrar_persona(
-    datos: AltaPersona, actor: ActorAdministrador, sesion: SesionPeticion
+    datos: RegistroPersona, actor: ActorAdministrador, sesion: SesionPeticion
 ) -> Persona:
-    return crear_persona(sesion, datos, actor)
+    return usuarios.registrar_persona(sesion, datos, actor)
 
 
 @router.get(
@@ -150,7 +150,7 @@ def modificar_persona(
     actor: ActorAdministrador,
     sesion: SesionPeticion,
 ) -> Persona:
-    return editar_persona(sesion, person_id, datos, actor)
+    return usuarios.editar_persona(sesion, person_id, datos, actor)
 
 
 @router.patch(
@@ -162,7 +162,7 @@ def modificar_persona(
 def registrar_cambio_rol(
     person_id: Identificador, datos: CambioRol, actor: ActorAdministrador, sesion: SesionPeticion
 ) -> Persona:
-    return cambiar_rol(sesion, person_id, datos, actor)
+    return usuarios.cambiar_rol(sesion, person_id, datos, actor)
 
 
 @router.post(
@@ -174,4 +174,18 @@ def registrar_cambio_rol(
 def registrar_baja_persona(
     person_id: Identificador, actor: ActorAdministrador, sesion: SesionPeticion
 ) -> Persona:
-    return desactivar_cuenta(sesion, person_id, actor)
+    return usuarios.desactivar_cuenta(sesion, person_id, actor)
+
+
+@router.post("/people/{person_id}/activate", response_model=PersonaSalida, tags=["usuarios"])
+def reactivar_persona(
+    person_id: Identificador, actor: ActorAdministrador, sesion: SesionPeticion
+) -> Persona:
+    return usuarios.activar_cuenta(sesion, person_id, actor)
+
+
+@router.delete("/people/{person_id}", status_code=204, tags=["usuarios"])
+def borrar_persona(
+    person_id: Identificador, actor: ActorAdministrador, sesion: SesionPeticion
+) -> None:
+    usuarios.eliminar_persona(sesion, person_id, actor)

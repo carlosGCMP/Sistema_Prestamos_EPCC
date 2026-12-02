@@ -75,7 +75,6 @@ def leer_padron(archivo: Path, clave: str) -> tuple[str, list[AltaPersona]]:
                 usuario=f"clase_{token}",
                 contrasena=clave,
                 codigo_estudiante=fila["codigo_estudiante"],
-                programa="Ciencia de la Computación",
                 semestre=int(fila["semestre"]),
             )
         )

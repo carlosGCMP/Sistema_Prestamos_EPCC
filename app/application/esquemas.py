@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 
 from pydantic import (
     BaseModel,
@@ -50,7 +50,10 @@ class RespuestaToken(EsquemaAPI):
     expira_en: Annotated[int, Field(alias="expires_in")]
 
 
-class AltaPersona(EsquemaAPI):
+PROGRAMA_EPCC = "Ciencia de la Computación"
+
+
+class DatosAltaPersona(EsquemaAPI):
     cui: str | None = Field(default=None, min_length=4, max_length=20)
     tipo_documento: Annotated[TextoRecortado, Field(alias="document_type")] = Field(
         min_length=2, max_length=20
@@ -61,16 +64,7 @@ class AltaPersona(EsquemaAPI):
     nombres: Annotated[TextoRecortado | None, Field(alias="first_names")] = Field(
         default=None, min_length=1, max_length=100
     )
-    apellidos: Annotated[TextoRecortado | None, Field(alias="last_names")] = Field(
-        default=None, min_length=1, max_length=100
-    )
-    nombre_completo: Annotated[TextoRecortado | None, Field(alias="full_name")] = Field(
-        default=None, min_length=3, max_length=100
-    )
     telefono: Annotated[str | None, Field(alias="phone")] = Field(default=None, max_length=20)
-    correo_institucional: Annotated[TextoRecortado, Field(alias="institutional_email")] = Field(
-        min_length=5, max_length=150
-    )
     rol: Annotated[Rol, Field(alias="role")]
     afiliacion: Annotated[TextoRecortado, Field(alias="school_affiliation")] = Field(
         min_length=2, max_length=100
@@ -82,9 +76,6 @@ class AltaPersona(EsquemaAPI):
     contrasena: Annotated[str, Field(alias="password")] = Field(min_length=12, max_length=128)
     codigo_estudiante: Annotated[str | None, Field(alias="student_code")] = Field(
         default=None, min_length=1, max_length=20
-    )
-    programa: Annotated[TextoRecortado | None, Field(alias="program")] = Field(
-        default=None, min_length=1, max_length=100
     )
     # La malla de Ciencia de la Computación de la EPCC comprende diez semestres.
     semestre: Annotated[int | None, Field(alias="semester")] = Field(default=None, ge=1, le=10)
@@ -110,9 +101,7 @@ class AltaPersona(EsquemaAPI):
         return (valor.strip() or None) if isinstance(valor, str) else valor
 
     @model_validator(mode="after")
-    def validar_credenciales_y_perfil(self) -> "AltaPersona":
-        if not (self.nombres and self.apellidos) and not self.nombre_completo:
-            raise ValueError("Indica los nombres y apellidos")
+    def validar_credenciales_y_perfil(self) -> Self:
         if self.rol == Rol.ADMIN_INVENTARIO:
             raise ValueError(
                 "El administrador es una atribución de docente o personal administrativo"
@@ -123,8 +112,8 @@ class AltaPersona(EsquemaAPI):
             raise ValueError("La fecha de fin debe ser posterior a la fecha de inicio")
         if self.rol == Rol.ESTUDIANTE and not self.cui:
             raise ValueError("El estudiante requiere CUI")
-        if self.rol == Rol.ESTUDIANTE and not all((self.programa, self.semestre)):
-            raise ValueError("El perfil de estudiante requiere programa y semestre")
+        if self.rol == Rol.ESTUDIANTE and self.semestre is None:
+            raise ValueError("El perfil de estudiante requiere semestre")
         if self.rol == Rol.DOCENTE and not all((self.codigo_docente, self.especialidad)):
             raise ValueError("El perfil docente requiere código y especialidad")
         if self.rol in (Rol.ADMINISTRATIVO, Rol.ADMIN_INVENTARIO) and (
@@ -132,6 +121,36 @@ class AltaPersona(EsquemaAPI):
         ):
             raise ValueError("El personal administrativo no usa perfil académico de solicitante")
         return self
+
+
+class AltaPersona(DatosAltaPersona):
+    """Alta interna usada por el arranque administrativo y los cargadores."""
+
+    apellidos: Annotated[TextoRecortado | None, Field(alias="last_names")] = Field(
+        default=None, min_length=1, max_length=100
+    )
+    nombre_completo: Annotated[TextoRecortado | None, Field(alias="full_name")] = Field(
+        default=None, min_length=3, max_length=100
+    )
+    correo_institucional: Annotated[TextoRecortado, Field(alias="institutional_email")] = Field(
+        min_length=5, max_length=150
+    )
+
+    @model_validator(mode="after")
+    def validar_nombre(self) -> Self:
+        if not (self.nombres and self.apellidos) and not self.nombre_completo:
+            raise ValueError("Indica los nombres y apellidos")
+        return self
+
+
+class RegistroPersona(DatosAltaPersona):
+    nombres: Annotated[TextoRecortado, Field(alias="first_names", min_length=1, max_length=100)]
+    primer_apellido: Annotated[
+        TextoRecortado, Field(alias="first_surname", min_length=1, max_length=98)
+    ]
+    segundo_apellido: Annotated[
+        TextoRecortado, Field(alias="second_surname", min_length=1, max_length=98)
+    ]
 
 
 class PersonaSalida(EsquemaORM):
@@ -144,6 +163,7 @@ class PersonaSalida(EsquemaORM):
     rol: Annotated[Rol, Field(alias="role")]
     estado: Annotated[EstadoPersona, Field(alias="state")]
     es_admin: Annotated[bool, Field(alias="is_admin")]
+    cuenta_activa: Annotated[bool | None, Field(alias="account_active")] = None
     solicitante_id: Annotated[Identificador | None, Field(alias="applicant_id")] = None
 
 
@@ -164,6 +184,13 @@ class CategoriaSalida(EsquemaORM):
 class AltaTipoBien(EsquemaAPI):
     nombre: Annotated[TextoRecortado, Field(alias="name")] = Field(min_length=2, max_length=100)
     prestable: Annotated[bool, Field(alias="lendable")] = True
+
+
+class EdicionTipoBien(EsquemaAPI):
+    nombre: Annotated[TextoRecortado | None, Field(alias="name", min_length=2, max_length=100)] = (
+        None
+    )
+    prestable: Annotated[bool | None, Field(alias="lendable")] = None
 
 
 class TipoBienSalida(EsquemaORM):
@@ -244,9 +271,6 @@ class CambioRol(EsquemaAPI):
     codigo_estudiante: Annotated[str | None, Field(alias="student_code")] = Field(
         default=None, min_length=1, max_length=20
     )
-    programa: Annotated[str | None, Field(alias="program")] = Field(
-        default=None, min_length=1, max_length=100
-    )
     semestre: Annotated[int | None, Field(alias="semester")] = Field(default=None, ge=1, le=10)
     codigo_docente: Annotated[str | None, Field(alias="teacher_code")] = Field(
         default=None, min_length=1, max_length=20
@@ -293,6 +317,7 @@ class AnticipacionReserva(EsquemaAPI):
     minutos_anticipacion: Annotated[int, Field(alias="min_advance_minutes")]
     duracion_minima_minutos: Annotated[int, Field(alias="min_duration_minutes")]
     inicio_mas_temprano: Annotated[datetime, Field(alias="earliest_start")]
+    duracion_jornada_minutos: Annotated[int, Field(alias="max_same_day_minutes")]
 
 
 class SolicitudReserva(EsquemaAPI):
@@ -351,6 +376,7 @@ class RegistroDevolucion(EsquemaAPI):
 class PrestamoSalida(EsquemaORM):
     id: Identificador
     solicitante_id: Annotated[Identificador, Field(alias="applicant_id")]
+    persona_id: Annotated[Identificador | None, Field(alias="person_id")]
     administrador_id: Annotated[Identificador, Field(alias="administrator_id")]
     unidad_id: Annotated[Identificador, Field(alias="unit_id")]
     reserva_origen_id: Annotated[Identificador | None, Field(alias="origin_reservation_id")]

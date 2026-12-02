@@ -62,7 +62,6 @@ def _crear_personas(sesion: Session, fecha: date, evaluacion: bool) -> list[Pers
             usuario=usuario,
             contrasena=CLAVE_ADMIN_DEMO if numero == 1 else CLAVE_DEMO,
             codigo_estudiante=f"DEMO-EST-{numero}" if estudiante else None,
-            programa="Ciencia de la Computación" if estudiante else None,
             semestre=5 if estudiante else None,
             codigo_docente=f"DEMO-DOC-{numero - 3:02}" if rol == Rol.DOCENTE else None,
             especialidad="Computación" if rol == Rol.DOCENTE else None,
@@ -79,7 +78,7 @@ def _crear_inventario(sesion: Session, admin: Persona, evaluacion: bool) -> list
         ("Laptops", "LAP", 4, ["Cargador"]),
         ("Proyectores", "PRO", 2, ["Cable HDMI", "Control"]),
     ]:
-        tipo = catalogo.crear_tipo_bien(sesion, f"DEMO - {nombre}", True, admin)
+        tipo = catalogo.crear_tipo_bien(sesion, nombre, True, admin)
         categoria = catalogo.crear_categoria(
             sesion, f"{nombre} de demostración", None, admin, tipo.id
         )

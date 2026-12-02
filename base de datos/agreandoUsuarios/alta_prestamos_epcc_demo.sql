@@ -65,11 +65,11 @@ BEGIN
     SELECT id_tipo_evento INTO STRICT tipo_evento_id
     FROM public.tipo_de_evento WHERE nombre_tipo_evento = 'OPERACION';
 
-    -- Si la oficina no ha abierto, usar el último día hábil. El tope de las 17:00
-    -- deja margen antes del cierre de las 18:00, incluso al ejecutar en la noche.
-    inicio_local := LEAST(date_trunc('minute', ahora_lima), ahora_lima::date + time '17:00');
-    WHILE extract(isodow FROM inicio_local) > 5 OR inicio_local::time < time '09:00' LOOP
-        inicio_local := (inicio_local::date - 1) + time '17:00';
+    -- Si la oficina no ha abierto, usar el último día hábil. El tope de las 18:00
+    -- deja margen antes del cierre de las 19:00, incluso al ejecutar en la noche.
+    inicio_local := LEAST(date_trunc('minute', ahora_lima), ahora_lima::date + time '18:00');
+    WHILE extract(isodow FROM inicio_local) > 5 OR inicio_local::time < time '07:00' LOOP
+        inicio_local := (inicio_local::date - 1) + time '18:00';
     END LOOP;
     inicio := inicio_local AT TIME ZONE 'America/Lima';
     solicitud_fecha := inicio - interval '1 day';
@@ -150,11 +150,11 @@ BEGIN
 
         dias_preferidos := CASE WHEN unidad.rol = 'ESTUDIANTE' THEN 3 ELSE 6 END;
         fin_local := LEAST(
-            (ahora_lima::date + dias_preferidos) + time '17:00',
+            (ahora_lima::date + dias_preferidos) + time '18:00',
             inicio_local + make_interval(days => politica.tiempo_maximo_prestamo)
         );
         WHILE extract(isodow FROM fin_local) > 5 LOOP
-            fin_local := (fin_local::date - 1) + time '17:00';
+            fin_local := (fin_local::date - 1) + time '18:00';
         END LOOP;
         IF fin_local <= ahora_lima OR fin_local < inicio_local + interval '15 minutes' THEN
             RAISE EXCEPTION 'No hay un vencimiento hábil y futuro para %', unidad.codigo_inventario;

@@ -55,7 +55,7 @@ Docker inicia PostgreSQL. La aplicación lee `DATABASE_URL`, comprueba el esquem
 | Regla | Aplicación |
 | --- | --- |
 | Solicitante habilitado | Estudiante o docente con persona y cuenta activas. El permiso administrativo se controla según la atribución. |
-| Horario | Lunes a viernes, de 09:00 a 18:00, hora de Lima. Se validan inicio y fin, entrega, vencimiento y devolución. Un intervalo puede atravesar un fin de semana si ambos extremos son hábiles y respeta la duración. |
+| Horario | Lunes a viernes, de 07:00 a 19:00, hora de Lima. Se validan inicio y fin, entrega, vencimiento y devolución. Un intervalo puede atravesar un fin de semana si ambos extremos son hábiles y respeta la duración. |
 | Disponibilidad | La unidad debe estar disponible y pertenecer a un catálogo habilitado para préstamo. Una unidad prestada permanece ocupada hasta la devolución. |
 | Cupo y duración | Hasta dos bienes simultáneos por persona y tipo. Hasta 72 horas corridas para estudiantes y 168 para docentes. Una versión puede reducir esos valores o denegar el permiso. |
 | Cruces | Para intervalos que incluyen el inicio y excluyen el fin hay conflicto si `inicio1 < fin2` e `inicio2 < fin1`. Dos solicitudes pueden quedar pendientes. Al confirmar se revalidan cupo y disponibilidad dentro de la transacción. Solo se confirma una si se cruzan. |

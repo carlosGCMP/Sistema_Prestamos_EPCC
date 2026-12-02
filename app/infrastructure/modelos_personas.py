@@ -90,6 +90,10 @@ class Persona(Base):
         return self.cuenta is not None and self.cuenta.administrador is not None
 
     @property
+    def cuenta_activa(self) -> bool | None:
+        return self.cuenta.activo if self.cuenta else None
+
+    @property
     def solicitante_id(self) -> int | None:
         return self.solicitante.id if self.solicitante else None
 

@@ -46,7 +46,7 @@ contrasta y se carga aparte. Las cuentas públicas de prueba están en la
 6. Muestra el alta o consulta de un perfil y una sanción con apelación.
 7. Registra el ensayo de cada integrante con su nombre, fecha y resultado.
 
-La atención es de lunes a viernes de 09:00 a 18:00, hora de Lima. Los recorridos de
+La atención es de lunes a viernes de 07:00 a 19:00, hora de Lima. Los recorridos de
 escritura también se validan en una base temporal mediante las pruebas automatizadas.
 
 ## Archivos que se entregan

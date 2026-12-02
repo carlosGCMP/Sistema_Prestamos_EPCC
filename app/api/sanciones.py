@@ -15,10 +15,13 @@ def listar(
     actor: ActorAutenticado,
     sesion: SesionPeticion,
     loan_id: Identificador | None = None,
+    person_id: Identificador | None = None,
     limit: int = Query(default=200, ge=1, le=500),
     offset: int = Query(default=0, ge=0, le=2147483647),
 ) -> list[dict[str, object]]:
-    return sanciones.listar(sesion, actor, loan_id, limite=limit, desplazamiento=offset)
+    return sanciones.listar(
+        sesion, actor, loan_id, persona_id=person_id, limite=limit, desplazamiento=offset
+    )
 
 
 @router.post("", status_code=201)
