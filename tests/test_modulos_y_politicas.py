@@ -29,8 +29,6 @@ from app.infrastructure.modelos_sql import (
     VersionDeLaPolitica,
 )
 
-pytestmark = pytest.mark.usefixtures("sin_horario_laboral")
-
 
 def encabezado(flujo: dict[str, str], rol: str = "admin") -> dict[str, str]:
     return {"Authorization": flujo[rol]}

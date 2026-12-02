@@ -200,7 +200,7 @@ def consultar_turnos(
     item_card_id: Identificador,
     actor: ActorAutenticado,
     sesion: SesionPeticion,
-    minutes: int = Query(ge=MINUTOS_MINIMOS_RESERVA, le=540),
+    minutes: int = Query(ge=MINUTOS_MINIMOS_RESERVA, le=24 * 60),
 ) -> list[TurnoReserva]:
     return catalogo.horarios_disponibles(sesion, actor, day, minutes, item_card_id)
 

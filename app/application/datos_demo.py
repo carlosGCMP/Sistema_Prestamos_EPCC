@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.application import academico, catalogo, prestamos, reservas, usuarios
-from app.application.comun import APERTURA, CIERRE, ZONA_LIMA, ahora, registrar_auditoria
+from app.application.comun import ZONA_LIMA, ahora, registrar_auditoria
 from app.application.esquemas import (
     AltaFichaBien,
     AltaPersona,
@@ -163,33 +163,18 @@ def _reserva_en_curso(
     return reserva
 
 
-def _dia_laboral(dia: date, paso: int) -> date:
-    while dia.weekday() >= 5:
-        dia += timedelta(days=paso)
-    return dia
-
-
 def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
     """El llamador garantiza una base vacía y confirma todo en una sola transacción."""
     instante = ahora().astimezone(ZONA_LIMA)
-    hoy = instante.date()
-    apertura = datetime.combine(hoy, APERTURA, ZONA_LIMA)
-    cierre = datetime.combine(hoy, CIERRE, ZONA_LIMA)
-    dia_anterior = _dia_laboral(hoy - timedelta(days=1), -1)
-    dia_siguiente = _dia_laboral(hoy + timedelta(days=1), 1)
-    historico = datetime.combine(dia_anterior, APERTURA, ZONA_LIMA).astimezone(UTC)
-    siguiente = datetime.combine(dia_siguiente, APERTURA, ZONA_LIMA).astimezone(UTC)
+    inicio = instante.replace(second=0, microsecond=0).astimezone(UTC)
+    historico = inicio - timedelta(days=1)
+    siguiente = inicio + timedelta(days=1)
     admin, estudiante1, estudiante2, docente, *adicionales = _crear_personas(
-        sesion, dia_anterior, evaluacion
+        sesion, historico.astimezone(ZONA_LIMA).date(), evaluacion
     )
     unidades = _crear_inventario(sesion, admin, evaluacion)
 
-    # El tope de 72 horas puede caer en fin de semana. Usar el último día hábil.
-    tope = _dia_laboral((historico + timedelta(days=3)).astimezone(ZONA_LIMA).date(), -1)
-    vencimiento = min(
-        siguiente + timedelta(hours=2),
-        datetime.combine(tope, APERTURA, ZONA_LIMA).astimezone(UTC),
-    )
+    vencimiento = siguiente + timedelta(hours=2)
     entregas = [
         (estudiante1, unidades[0], vencimiento, False),
         (estudiante2, unidades[4], historico + timedelta(hours=2), True),
@@ -227,14 +212,7 @@ def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
                 instante=historico + timedelta(hours=1),
             )
 
-    # Si la oficina está cerrada, la entrega queda programada para el siguiente turno.
-    if hoy.weekday() < 5 and instante < cierre:
-        inicio = apertura.astimezone(UTC)
-        fin = cierre.astimezone(UTC)
-    else:
-        inicio = siguiente
-        fin = siguiente + timedelta(hours=3)
-    _reserva_en_curso(sesion, estudiante1, unidades[1], admin, inicio, fin)
+    _reserva_en_curso(sesion, estudiante1, unidades[1], admin, inicio, inicio + timedelta(hours=3))
     reservas.solicitar_reserva(
         sesion,
         estudiante2,

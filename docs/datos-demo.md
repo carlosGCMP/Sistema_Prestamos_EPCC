@@ -89,9 +89,9 @@ con el mismo hash Argon2 del aplicativo, no como texto plano en la base.
 - Un período académico del año de carga, información académica y matrículas de
   los dos estudiantes.
 
-Las fechas se calculan al cargar según el horario de Lima. La reserva de
-`DEMO-LAP-002` queda programada para el turno en curso o el siguiente turno hábil.
-La solicitud pendiente y la reserva docente empiezan el siguiente día hábil.
+Las fechas se calculan al cargar en hora de Lima. La reserva de `DEMO-LAP-002`
+queda en curso desde el momento de la carga durante tres horas. La solicitud
+pendiente y la reserva docente empiezan al día siguiente.
 La reserva docente dura siete días corridos. El préstamo que sigue abierto puede
 aparecer vencido según su fecha de entrega y el momento en que se consulta.
 

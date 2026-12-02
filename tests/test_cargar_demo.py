@@ -23,7 +23,6 @@ from sqlalchemy.pool import StaticPool
 
 import app.main as main
 from app import cargar_demo
-from app.application.comun import dentro_del_horario
 from app.application.datos_demo import CLAVE_ADMIN_DEMO, CLAVE_DEMO, USUARIOS_DEMO
 from app.application.esquemas import AltaPersona
 from app.application.usuarios import crear_persona
@@ -97,7 +96,7 @@ def reloj_demo(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("dia", [20, 21, 22])
-def test_carga_fuera_del_horario_reserva_el_siguiente_turno(
+def test_carga_24_horas_deja_una_reserva_en_curso(
     motor_demo: Engine, monkeypatch: pytest.MonkeyPatch, dia: int
 ) -> None:
     from app.application import datos_demo, reservas
@@ -108,16 +107,15 @@ def test_carga_fuera_del_horario_reserva_el_siguiente_turno(
 
     assert cargar_demo.cargar_demo(motor_demo) is True
     with Session(motor_demo) as sesion:
-        reservas_demo = sesion.scalars(select(Reserva)).all()
-        assert all(dentro_del_horario(r.inicio) for r in reservas_demo)
-        assert all(dentro_del_horario(r.fin) for r in reservas_demo)
         programada = sesion.scalar(
             select(Reserva)
             .join(UnidadFisica, UnidadFisica.id == Reserva.unidad_id)
             .where(UnidadFisica.codigo_inventario == "DEMO-LAP-002")
         )
         assert programada is not None
-        assert programada.inicio == datetime(2026, 11, 23, 14, tzinfo=UTC)
+        assert programada.estado == EstadoReserva.CONFIRMADA
+        assert programada.inicio == instante
+        assert programada.fin == instante + timedelta(hours=3)
 
 
 def test_carga_completa_con_relaciones_fechas_y_claves_seguras(motor_demo: Engine) -> None:

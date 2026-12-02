@@ -34,12 +34,11 @@ que empieza a las 10:00. Un préstamo vencido sigue ocupando cupo hasta la devol
 | Estudiante | **3 días corridos: 72 horas** |
 | Docente o profesor | **7 días corridos: 168 horas** |
 
-El inicio y el fin deben caer de lunes a viernes, entre las 09:00 y las 18:00
-(hora de Lima, ambos límites incluidos). El plazo sigue contando días corridos:
-por ejemplo, de viernes a las 16:00 a lunes a las 16:00 transcurren 72 horas.
-La entrega, el vencimiento indicado al entregar y la devolución se validan
-con el mismo horario. La consulta, solicitud anticipada y cancelación por web
-están disponibles fuera del horario. El sistema no tiene un calendario de feriados.
+Esta rama de pruebas permite retiros, vencimientos y devoluciones las 24 horas,
+todos los días, en hora de Lima. **Mismo día** ofrece inicios cada 30 minutos,
+con devolución hasta la medianoche. Para una hora distinta o para continuar
+después de la medianoche, elige **Varios días u hora exacta**. El plazo cuenta
+días corridos: de viernes a las 16:00 a lunes a las 16:00 transcurren 72 horas.
 
 El administrador puede publicar un límite menor para un tipo de bien, pero no
 puede superar los topes de 3 y 7 días ni el máximo de 2 bienes. La reserva debe

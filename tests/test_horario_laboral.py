@@ -12,10 +12,10 @@ from app.application import catalogo, prestamos, reservas
     ("inicio", "fin", "detalle"),
     [
         ("23T09:00", "23T18:00", None),
-        ("23T08:59", "23T10:00", "Retiro: el horario de atención"),
-        ("23T09:00", "23T18:01", "Devolución: el horario de atención"),
-        ("21T09:00", "21T10:00", "Retiro: el horario de atención"),
-        ("22T09:00", "22T10:00", "Retiro: el horario de atención"),
+        ("23T08:59", "23T10:00", None),
+        ("23T09:00", "23T18:01", None),
+        ("21T00:00", "21T01:00", None),
+        ("22T23:30", "23T00:30", None),
         ("18T09:00", "18T10:00", "Solicita con 15 minutos de anticipación"),
         ("19T09:00", "19T10:00", "Solicita con 15 minutos de anticipación"),
         ("19T09:01", "19T10:00", "Solicita con 15 minutos de anticipación"),
@@ -24,12 +24,12 @@ from app.application import catalogo, prestamos, reservas
         ("23T11:00", "23T10:00", "La devolución debe ser posterior al retiro"),
         ("23T10:16", "23T10:17", "La reserva debe durar al menos 15 minutos"),
         ("23T10:16", "23T10:31", None),
-        ("20T16:00", "22T16:00", "Devolución: el horario de atención"),
+        ("20T16:00", "22T16:00", None),
         ("20T16:00", "23T16:00", None),
         ("20T16:00", "23T16:01", "La duración máxima para tu rol es de 3 días corridos"),
     ],
 )
-def test_horario_reserva(
+def test_intervalo_reserva_24_horas(
     client: TestClient,
     flujo_basico: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
@@ -124,13 +124,29 @@ def test_horarios_guiados_excluyen_el_pasado_y_las_reservas_confirmadas(
     horarios = respuesta.json()
     assert horarios[0]["starts_at"] == "2026-11-23T09:30:00-05:00"
     assert horarios[-1] == {
-        "starts_at": "2026-11-23T17:00:00-05:00",
-        "ends_at": "2026-11-23T18:00:00-05:00",
+        "starts_at": "2026-11-23T23:00:00-05:00",
+        "ends_at": "2026-11-24T00:00:00-05:00",
     }
     assert client.get(ruta, headers=alumno, params={**parametros, "minutes": 14}).status_code == 422
-    for dia in ["2026-11-22", "2026-11-28"]:
-        invalida = client.get(ruta, headers=alumno, params={**parametros, "day": dia})
-        assert invalida.status_code == 422
+    pasado = client.get(ruta, headers=alumno, params={**parametros, "day": "2026-11-22"})
+    assert pasado.status_code == 422
+    sabado = {**parametros, "day": "2026-11-28"}
+    turnos = client.get(ruta, headers=alumno, params={**sabado, "minutes": 30})
+    assert turnos.status_code == 200, turnos.text
+    assert len(turnos.json()) == 48
+    assert turnos.json()[0]["starts_at"] == "2026-11-28T00:00:00-05:00"
+    assert turnos.json()[-1] == {
+        "starts_at": "2026-11-28T23:30:00-05:00",
+        "ends_at": "2026-11-29T00:00:00-05:00",
+    }
+    dia_completo = client.get(ruta, headers=alumno, params={**sabado, "minutes": 1440})
+    assert dia_completo.status_code == 200, dia_completo.text
+    assert dia_completo.json() == [
+        {
+            "starts_at": "2026-11-28T00:00:00-05:00",
+            "ends_at": "2026-11-29T00:00:00-05:00",
+        }
+    ]
 
     horario = horarios[1]
     creada = client.post(
@@ -176,22 +192,23 @@ def test_horarios_guiados_excluyen_el_pasado_y_las_reservas_confirmadas(
     assert [unidad["id"] for unidad in ejemplares.json()] == [equivalente.json()["id"]]
 
 
-def test_entrega_y_devolucion_respetan_horario(
+def test_entrega_nocturna_y_devolucion_en_fin_de_semana(
     client: TestClient, flujo_basico: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lima = ZoneInfo("America/Lima")
-    viernes = datetime(2026, 11, 20, 16, tzinfo=lima)
-    lunes = datetime(2026, 11, 23, 16, tzinfo=lima)
+    inicio = datetime(2026, 11, 20, 23, tzinfo=lima)
+    fin = datetime(2026, 11, 21, 2, tzinfo=lima)
     admin = {"Authorization": flujo_basico["admin"]}
     alumno = {"Authorization": flujo_basico["estudiante"]}
-    monkeypatch.setattr(reservas, "ahora", lambda: viernes.replace(hour=15))
+    antes_del_turno = inicio.replace(hour=22)
+    monkeypatch.setattr(reservas, "ahora", lambda: antes_del_turno)
     reserva = client.post(
         "/reservations",
         headers=alumno,
         json={
             "unit_id": flujo_basico["unidad"],
-            "starts_at": viernes.isoformat(),
-            "ends_at": lunes.isoformat(),
+            "starts_at": inicio.isoformat(),
+            "ends_at": fin.isoformat(),
             "intended_use": "Prueba de entrega y devolución",
         },
     ).json()
@@ -203,29 +220,28 @@ def test_entrega_y_devolucion_respetan_horario(
     )
     entrega = {
         "origin_reservation_id": reserva["id"],
-        "due_at": lunes.isoformat(),
+        "due_at": fin.isoformat(),
         "use_mode": "RETIRO",
         "delivered_condition": "Operativa",
     }
-    sabado = viernes.replace(day=21)
-    monkeypatch.setattr(prestamos, "ahora", lambda: sabado)
-    assert client.post("/loans", headers=admin, json=entrega).status_code == 422
-    monkeypatch.setattr(prestamos, "ahora", lambda: viernes)
+    monkeypatch.setattr(prestamos, "ahora", lambda: antes_del_turno)
+    assert client.post("/loans", headers=admin, json=entrega).status_code == 409
+    monkeypatch.setattr(prestamos, "ahora", lambda: inicio)
     abierto = client.post("/loans", headers=admin, json=entrega)
     assert abierto.status_code == 201
-    monkeypatch.setattr(catalogo, "ahora", lambda: lunes)
+    monkeypatch.setattr(catalogo, "ahora", lambda: fin)
     siguiente_turno = {
-        "starts_at": lunes.replace(day=24, hour=9).isoformat(),
-        "ends_at": lunes.replace(day=24, hour=10).isoformat(),
+        "starts_at": fin.replace(hour=3).isoformat(),
+        "ends_at": fin.replace(hour=4).isoformat(),
     }
     assert (
         client.get("/inventory/availability", headers=alumno, params=siguiente_turno).json() == []
     )
     ruta = f"/loans/{abierto.json()['id']}/return"
     devolucion = {"condition": "Operativa", "disposition": "DISPONIBLE"}
-    monkeypatch.setattr(prestamos, "ahora", lambda: sabado)
-    assert client.post(ruta, headers=admin, json=devolucion).status_code == 422
-    monkeypatch.setattr(prestamos, "ahora", lambda: lunes)
+    monkeypatch.setattr(prestamos, "ahora", lambda: fin)
+    anticipada = {**devolucion, "returned_at": fin.replace(hour=3).isoformat()}
+    assert client.post(ruta, headers=admin, json=anticipada).status_code == 422
     assert client.post(ruta, headers=admin, json=devolucion).status_code == 200
     resultado = client.get("/inventory/availability", headers=alumno, params=siguiente_turno)
     assert [unidad["id"] for unidad in resultado.json()] == [flujo_basico["unidad"]]

@@ -13,7 +13,6 @@ from app.application.comun import (
     ahora,
     instante_utc,
     registrar_auditoria,
-    validar_horario_laboral,
 )
 from app.application.esquemas import AltaPolitica, PoliticaSalida
 from app.core.configuracion import obtener_configuracion
@@ -227,14 +226,12 @@ def validar_intervalo_solicitud(
         raise ErrorCasoUso(
             422,
             f"Solicita con {minutos} minutos de anticipación. "
-            f"Elige un retiro desde {fecha} (Lima), dentro del horario de atención.",
+            f"Elige un retiro desde {fecha} (Lima).",
         )
     if fin <= inicio:
         raise ErrorCasoUso(422, "La devolución debe ser posterior al retiro")
     if fin - inicio < timedelta(minutes=MINUTOS_MINIMOS_RESERVA):
         raise ErrorCasoUso(422, f"La reserva debe durar al menos {MINUTOS_MINIMOS_RESERVA} minutos")
-    validar_horario_laboral(inicio, "Retiro")
-    validar_horario_laboral(fin, "Devolución")
     dias = DIAS_POR_ROL[rol.value]
     if fin - inicio > timedelta(days=dias):
         raise ErrorCasoUso(422, f"La duración máxima para tu rol es de {dias} días corridos")
@@ -350,8 +347,6 @@ def validar_reserva(
     politica: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     validar_acceso(persona)
-    validar_horario_laboral(inicio, "Inicio")
-    validar_horario_laboral(fin, "Fin")
     tipo_id = validar_disponibilidad(unidad)
     aplicada = (
         politica

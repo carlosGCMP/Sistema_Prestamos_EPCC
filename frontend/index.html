@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/styles.css?v=3">
   <link rel="stylesheet" href="/reportes.css">
   <link rel="stylesheet" href="/consolidacion.css?v=7">
-  <script type="module" src="/aplicacion.js?v=9"></script>
+  <script type="module" src="/aplicacion.js?v=10"></script>
 </head>
 <body>
 
@@ -216,7 +216,7 @@
         </div>
         <section class="panel requester-only" id="reservation-create-panel">
           <div class="panel-heading"><div><h2>Solicitar una reserva</h2>
-            <p>Horario de atención de lunes a viernes, 9:00 a. m. a 6:00 p. m. (Lima).</p>
+            <p>Rama de pruebas: atención las 24 horas, todos los días (Lima).</p>
             <p id="reservation-timing-help"></p>
           </div></div>
           <form id="reservation-form" class="reservation-form">
@@ -225,7 +225,7 @@
             <p id="availability-policy" class="wide-field" role="status"></p>
             <label data-reservation-mode="day">Día de retiro<input name="day" type="date" required></label>
             <label data-reservation-mode="day">Tiempo de uso<select name="duration"><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="120">2 horas</option><option value="custom">Otra duración</option></select></label>
-            <label id="reservation-custom-duration" hidden>Duración en minutos<input name="custom_minutes" type="number" min="15" max="540" disabled></label>
+            <label id="reservation-custom-duration" hidden>Duración en minutos<input name="custom_minutes" type="number" min="15" max="1440" disabled></label>
             <label class="wide-field" data-reservation-mode="day">Horario de retiro y devolución<select name="slot" required disabled></select></label>
             <label data-reservation-mode="range" hidden>Retiro (Lima)<input name="starts_at" type="datetime-local" required disabled></label>
             <label data-reservation-mode="range" hidden>Devolución (Lima)<input name="ends_at" type="datetime-local" required disabled></label>
@@ -561,7 +561,7 @@
   <dialog id="modal-devolver" class="modal" aria-labelledby="return-title">
     <form id="return-form" class="modal-contenido">
       <h2 id="return-title">Registrar devolución</h2>
-      <p>La recepción del bien debe haber ocurrido de lunes a viernes, entre las 09:00 y las 18:00 (Lima).</p>
+      <p>En esta rama de pruebas puedes registrar devoluciones a cualquier hora (Lima).</p>
       <label>Condición al devolver<textarea name="condition" rows="2" minlength="2" maxlength="100" required autofocus></textarea></label>
       <p id="return-accessories" class="muted"></p>
       <button id="return-copy" class="button secondary small" type="button">Copiar datos de entrega</button>

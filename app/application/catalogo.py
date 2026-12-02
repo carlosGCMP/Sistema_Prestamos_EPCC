@@ -1,20 +1,17 @@
 """Altas de tipos, categorías, fichas y unidades físicas."""
 
 from collections.abc import Iterable, Iterator
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.application.comun import (
-    APERTURA,
-    CIERRE,
     ZONA_LIMA,
     ErrorCasoUso,
     ahora,
     bloquear_unidad,
     registrar_auditoria,
-    validar_horario_laboral,
 )
 from app.application.esquemas import (
     AltaBienInventario,
@@ -287,17 +284,20 @@ def horarios_disponibles(
     _, minimo = politica_anticipacion(momento)
     if dia < momento.astimezone(ZONA_LIMA).date():
         raise ErrorCasoUso(422, "Elige hoy o un día posterior en Lima")
-    inicio = datetime.combine(dia, APERTURA, ZONA_LIMA)
-    validar_horario_laboral(inicio, "Día")
-    cierre = datetime.combine(dia, CIERRE, ZONA_LIMA)
+    inicio = datetime.combine(dia, time.min, ZONA_LIMA)
+    if dia == date.max:
+        fin_dia = datetime.max.replace(tzinfo=UTC).astimezone(ZONA_LIMA)
+    else:
+        fin_dia = inicio + timedelta(days=1)
     duracion = timedelta(minutes=minutos)
+    ultimo_inicio = fin_dia - duracion
     paso = timedelta(minutes=30)
     unidades = list(_unidades_candidatas(sesion, None, ficha_id))
     if not unidades:
         raise ErrorCasoUso(409, "El bien no tiene ejemplares disponibles en inventario")
     resultado = []
     impedimentos: set[tuple[int, str]] = set()
-    while inicio + duracion <= cierre:
+    while inicio <= ultimo_inicio:
         fin = inicio + duracion
         if inicio >= minimo and next(
             _unidades_reservables(sesion, actor, unidades, inicio, fin, impedimentos), None

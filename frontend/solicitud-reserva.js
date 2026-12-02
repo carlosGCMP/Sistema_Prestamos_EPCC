@@ -129,7 +129,7 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
     const bien = bienActual();
     if (!bien) return;
     const mismoDia = campos.mode.value === "day";
-    const inicio = mismoDia ? campos.day.value && `${campos.day.value}T09:00` : campos.starts_at.value;
+    const inicio = mismoDia ? campos.day.value && `${campos.day.value}T00:00` : campos.starts_at.value;
     mostrarPolitica(bien, inicio ? fechaLima(inicio).toISOString() : null, version);
     try {
       if (mismoDia) {
@@ -144,7 +144,10 @@ export function crearSolicitud({ solicitarApi, actualizarListado }) {
         const opciones = await solicitarApi(`/inventory/availability/slots?${consulta}`);
         if (version !== revision) return;
         horarios = opciones.map((opcion) => ({ ...opcion, id: opcion.starts_at }));
-        llenarSelector(campos.slot, horarios, (opcion) => `${hora.format(new Date(opcion.starts_at))} → ${hora.format(new Date(opcion.ends_at))}`,
+        llenarSelector(campos.slot, horarios, (opcion) => {
+          const fin = opcion.ends_at.slice(0, 10) === campos.day.value ? "" : " (+1 día)";
+          return `${hora.format(new Date(opcion.starts_at))} → ${hora.format(new Date(opcion.ends_at))}${fin}`;
+        },
           horarios.length ? "Selecciona un horario" : "Sin horarios disponibles");
         estado.textContent = horarios.length ? "" : "No hay horarios para ese día y duración. Prueba otro día o una duración menor.";
         if (horarios.length === 1) {

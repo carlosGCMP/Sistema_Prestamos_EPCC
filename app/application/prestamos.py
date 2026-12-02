@@ -12,7 +12,6 @@ from app.application.comun import (
     bloquear_unidad,
     instante_utc,
     registrar_auditoria,
-    validar_horario_laboral,
 )
 from app.application.esquemas import AltaPrestamo, PrestamoSalida, RegistroDevolucion
 from app.application.politicas import validar_reserva
@@ -166,7 +165,6 @@ def devolver(
     )
     if fecha < prestamo.inicio or fecha > momento:
         raise ErrorCasoUso(422, "La devolución no puede ser futura ni anterior a la entrega")
-    validar_horario_laboral(fecha, "Devolución")
     if datos.destino == EstadoUnidad.PRESTADA:
         raise ErrorCasoUso(422, "La unidad devuelta no puede seguir en estado prestada")
     prestamo.fecha_devolucion = fecha

@@ -156,12 +156,3 @@ def flujo_basico(client: TestClient, session_factory: sessionmaker[Session]) -> 
         "persona": estudiante["id"],
         "solicitante": solicitante,
     }
-
-
-@pytest.fixture
-def sin_horario_laboral(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Aísla las reglas previas que usan fechas relativas al reloj de ejecución."""
-    from app.application import politicas, prestamos
-
-    monkeypatch.setattr(politicas, "validar_horario_laboral", lambda *_: None)
-    monkeypatch.setattr(prestamos, "validar_horario_laboral", lambda *_: None)

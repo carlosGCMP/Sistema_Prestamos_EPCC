@@ -6,7 +6,7 @@ import { crearPrestamos } from "./prestamos.js?v=9";
 import { crearReportes } from "./reportes.js?v=8";
 import { crearReservas } from "./reservas.js?v=8";
 import { crearSanciones } from "./sanciones.js?v=8";
-import { crearSolicitud } from "./solicitud-reserva.js?v=8";
+import { crearSolicitud } from "./solicitud-reserva.js?v=10";
 import { nombresRoles, mostrarAviso } from "./interfaz.js?v=8";
 import { crearUsuarios } from "./usuarios.js?v=8";
 
