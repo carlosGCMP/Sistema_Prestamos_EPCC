@@ -1,11 +1,10 @@
 """Datos ficticios para una instalación de evaluación, nunca para una base real."""
 
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.application import academico, catalogo, prestamos, reservas, usuarios
+from app.application import catalogo, prestamos, reservas, usuarios
 from app.application.comun import APERTURA, CIERRE, ZONA_LIMA, ahora, registrar_auditoria
 from app.application.esquemas import (
     AltaFichaBien,
@@ -14,8 +13,7 @@ from app.application.esquemas import (
     AltaUnidad,
     RegistroDevolucion,
 )
-from app.application.esquemas_academicos import MatriculaCrear, PeriodoCrear, RegistroAcademicoCrear
-from app.application.politicas import validar_reserva
+from app.application.reglas_reserva import validar_reserva
 from app.infrastructure.modelos import (
     EstadoReserva,
     ModalidadUso,
@@ -253,34 +251,4 @@ def crear_datos(sesion: Session, *, evaluacion: bool = False) -> None:
     )
     reservas.decidir_reserva(sesion, futura.id, admin, True, None)
 
-    periodo = academico.crear_periodo(
-        sesion,
-        PeriodoCrear(
-            nombre_semestre=f"{instante.year}-DEMO",
-            fecha_inicio=date(instante.year, 1, 1),
-            fecha_fin=date(instante.year, 12, 31),
-        ),
-        admin,
-    )
-    for estudiante in (estudiante1, estudiante2):
-        academico.guardar_registro(
-            sesion,
-            RegistroAcademicoCrear(
-                persona_id=estudiante.id,
-                situacion="MATRICULADO",
-                periodo=periodo.nombre_semestre,
-                promedio_acumulado=Decimal("15.50"),
-                creditos_aprobados=90,
-                creditos_cursando=20,
-            ),
-            admin,
-        )
-        academico.registrar_matricula(
-            sesion,
-            MatriculaCrear(
-                persona_id=estudiante.id,
-                id_semestre=periodo.id_semestre,
-            ),
-            admin,
-        )
     sesion.flush()

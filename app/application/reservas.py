@@ -13,7 +13,7 @@ from app.application.comun import (
     bloquear_unidad,
     registrar_auditoria,
 )
-from app.application.politicas import (
+from app.application.reglas_reserva import (
     CruceReserva,
     validar_acceso,
     validar_intervalo_solicitud,
@@ -49,8 +49,6 @@ def solicitar_reserva(
     unidad = sesion.get(UnidadFisica, unidad_id)
     if unidad is None:
         raise ErrorCasoUso(404, "Unidad física no encontrada")
-    # Rol, cuenta, disponibilidad, cruces, cupo y política: validar_reserva los
-    # comprueba en un solo lugar (app/application/politicas.py).
     politica = validar_reserva(sesion, persona, unidad, inicio, fin)
 
     reserva = Reserva(
@@ -130,8 +128,6 @@ def decidir_reserva(
         assert persona is not None
         if tiene_bloqueo(sesion, reserva.solicitante_id):
             raise ErrorCasoUso(409, "El solicitante tiene un bloqueo de reservas activo")
-        # Cruces, disponibilidad, cupo y política: validar_reserva los comprueba
-        # en un solo lugar (app/application/politicas.py).
         try:
             politica = validar_reserva(
                 sesion, persona, unidad, inicio, fin, reserva_excluida=reserva.id

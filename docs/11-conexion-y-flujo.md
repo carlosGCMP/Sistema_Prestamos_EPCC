@@ -14,11 +14,10 @@
 | `app/api/rutas.py` | Reúne las rutas HTTP que define cada módulo en `app/api/`. |
 | `app/core/seguridad.py` | Autenticación y permisos. |
 | `app/application/usuarios.py`, `catalogo.py`, `reservas.py` | Personas y cuentas, inventario y decisiones sobre reservas. |
-| `app/application/politicas.py` | Las siete políticas y su publicación por versiones. |
+| `app/application/reglas_reserva.py` | Validaciones de disponibilidad, reservas y entregas; resolución de reglas vigentes. |
 | `app/application/prestamos.py` | Entrega, devolución y seguimiento del préstamo. |
-| `app/application/academico.py` | Registro manual de períodos, información y matrículas. |
 | `app/application/comun.py` | Errores, fechas UTC, bloqueos y auditoría compartidos. |
-| `app/application/esquemas.py` y `esquemas_academicos.py` | Contrato de entrada y salida HTTP. |
+| `app/application/esquemas.py` | Contrato de entrada y salida HTTP. |
 | `frontend/aplicacion.js` | Sesión, navegación y peticiones desde el navegador. |
 | `frontend/solicitud-reserva.js`, `reservas.js`, `prestamos.js` | Búsqueda y envío de solicitudes, bandeja de reservas, entrega y devolución. |
 | `frontend/interfaz.js` y `formularios.js` | Diálogos, tablas, fechas de Lima y envío de formularios. |

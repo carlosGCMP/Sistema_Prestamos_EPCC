@@ -7,6 +7,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
+from starlette.routing import Match, Mount
+from starlette.types import Scope
 
 from app.api.errores import instalar_manejadores_errores
 from app.api.rutas import router
@@ -28,10 +30,7 @@ async def ciclo_de_vida(aplicacion: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="Sistema de Préstamos EPCC",
     version="0.1.0",
-    description=(
-        "Usuarios, inventario, reservas, préstamos, políticas, vinculación académica, "
-        "reportes y sanciones."
-    ),
+    description="Usuarios, inventario, reservas, préstamos, reportes y sanciones.",
     lifespan=ciclo_de_vida,
 )
 app.include_router(router)
@@ -59,4 +58,15 @@ def comprobar_base_disponible() -> dict[str, str]:
     return {"status": "ready"}
 
 
-app.mount("/", StaticFiles(directory=directorio_interfaz, html=True), name="frontend")
+class MontajeInterfaz(Mount):
+    """Sirve archivos de lectura; deja que el router resuelva las demás peticiones."""
+
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD"):
+            return Match.NONE, {}
+        return super().matches(scope)
+
+
+app.router.routes.append(
+    MontajeInterfaz("/", app=StaticFiles(directory=directorio_interfaz, html=True), name="frontend")
+)

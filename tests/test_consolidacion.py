@@ -274,70 +274,26 @@ def test_arranque_completa_series_historicas_y_protege_la_tabla(
         )
 
 
-def test_politica_aplicable_y_resumen_academico_validan_identidad(
+def test_modulos_retirados_no_se_publican_ni_responden(
     client: TestClient, flujo_basico: dict[str, str]
 ) -> None:
-    flujo = flujo_basico
-    admin = auth(flujo)
-    alumno = auth(flujo, "estudiante")
-    params = {"item_type_id": flujo["tipo"], "person_id": flujo["persona"]}
-    consulta = client.get("/policies/applicable", headers=admin, params=params)
-    assert consulta.status_code == 200, consulta.text
-    assert consulta.json()["max_duration"] == 3
-    id_admin = client.get("/me", headers=admin).json()["id"]
-    assert (
-        client.get(
-            "/policies/applicable", headers=alumno, params={**params, "person_id": id_admin}
-        ).status_code
-        == 403
-    )
-    registro = {"persona_id": flujo["persona"], "situacion": "MATRICULADO", "periodo": "2026-II"}
-    assert client.post("/academic/records", headers=admin, json=registro).status_code == 422
-    termino = client.post(
+    rutas = client.get("/openapi.json").json()["paths"]
+    assert not any(ruta.startswith(("/academic", "/policies")) for ruta in rutas)
+    admin = auth(flujo_basico)
+    for ruta in (
+        "/academic/students",
         "/academic/terms",
-        headers=admin,
-        json={
-            "nombre_semestre": "2026-II",
-            "fecha_inicio": "2026-08-01",
-            "fecha_fin": "2026-12-31",
-        },
-    )
-    assert termino.status_code == 201
-    assert client.post("/academic/records", headers=admin, json=registro).status_code == 200
-    suspendido = client.post(
-        "/academic/records", headers=admin, json={**registro, "situacion": "SUSPENDIDO"}
-    )
-    assert suspendido.status_code == 200, suspendido.text
-    anterior = client.post(
-        "/academic/terms",
-        headers=admin,
-        json={
-            "nombre_semestre": "2026-I",
-            "fecha_inicio": "2026-03-01",
-            "fecha_fin": "2026-07-31",
-        },
-    )
-    assert anterior.status_code == 201, anterior.text
-    cambio_anterior = client.post(
-        "/academic/records", headers=admin, json={**registro, "periodo": "2026-I"}
-    )
-    assert cambio_anterior.status_code == 409, cambio_anterior.text
-    assert "2026-II" in cambio_anterior.json()["detail"]
-    # El resumen académico es informativo. Las reglas de reserva siguen usando el rol.
-    assert (
-        client.post("/reservations", headers=alumno, json=datos_reserva(flujo)).status_code == 201
-    )
-    assert (
-        client.post(
-            "/academic/enrollments",
-            headers=admin,
-            json={
-                "persona_id": flujo["persona"],
-                "id_semestre": termino.json()["id_semestre"],
-            },
-        ).status_code
-        == 201
-    )
+        "/academic/records",
+        "/academic/enrollments",
+        "/policies",
+        "/policies/applicable",
+        "/policies/1/history",
+    ):
+        assert client.get(ruta, headers=admin).status_code == 404
+    for ruta in ("/academic/terms", "/academic/records", "/academic/enrollments", "/policies"):
+        assert client.post(ruta, headers=admin, json={}).status_code == 404
+    assert client.get("/academic.js").status_code == 404
+    assert client.get("/politicas.js").status_code == 404
 
 
 def test_sanciones_permisos_apelacion_bloqueo_devolucion_y_seguimiento(

@@ -4,8 +4,7 @@ Grupo 04 · Sistema de Préstamos EPCC · Rama `feat/consolidacion-sistema`
 
 ## Alcance que se presenta
 
-Usuarios, Catálogo e Inventario, Reservas, Políticas, Préstamos, Vinculación Académica,
-Reportes y Sanciones. El flujo principal es solicitar, confirmar, entregar y devolver.
+La versión actual expone Usuarios, Catálogo e Inventario, Reservas, Préstamos, Reportes y Sanciones. El commit 0b18909 retiró las vistas de Políticas y Vinculación Académica. Confirma este cambio con la rúbrica antes de reemplazar la entrega de ocho módulos. El flujo principal es solicitar, confirmar, entregar y devolver.
 Los [flujos técnicos](22-funcionamiento-completo.md) y la [guía de reglas](13-politicas-y-guia-de-uso.md)
 describen las acciones y las validaciones de cada módulo.
 
@@ -37,14 +36,14 @@ explica cómo crear esa base y usar datos ficticios de ejemplo. El padrón del a
 contrasta y se carga aparte. Las cuentas públicas de prueba están en la
 [guía de la demo](datos-demo.md#entrar-a-la-plataforma).
 
-## Ensayo de los ocho módulos
+## Ensayo de los seis módulos
 
 1. Entra como estudiante y usa un ejemplar disponible que no forme parte de los cinco prestados.
 2. Consulta su política y elige un turno válido. Solicita con la anticipación indicada por la pantalla.
 3. Entra como administrador y confirma antes de la hora de inicio. Durante el turno, registra la entrega y la devolución.
 4. Abre Reportes por usuario y por ejemplar. Comprueba que coincidan el historial y el estado de la unidad.
 5. Muestra un cruce, una solicitud fuera de horario o una reserva vencida sin revisión. Explica el criterio y la acción que se ofrece.
-6. Muestra el alta o consulta de un perfil, el registro académico y una sanción con apelación.
+6. Muestra el alta o consulta de un perfil y una sanción con apelación.
 7. Registra el ensayo de cada integrante con su nombre, fecha y resultado.
 
 La atención es de lunes a viernes de 09:00 a 18:00, hora de Lima. Los recorridos de
@@ -53,7 +52,7 @@ escritura también se validan en una base temporal mediante las pruebas automati
 ## Archivos que se entregan
 
 1. **Código comprimido.** Genera el ZIP desde el commit evaluado y prueba que se extraiga.
-2. **Informe del sistema.** Incluye el modelo, ocho módulos, políticas y evidencia agregada.
+2. **Informe del sistema.** Incluye el modelo, los módulos vigentes, las reglas de reserva y evidencia agregada.
 3. **Actividades del equipo.** Incluye quién hizo cada actividad y la evidencia correspondiente. Cada integrante confirma el registro y su ensayo.
 
 ```bash

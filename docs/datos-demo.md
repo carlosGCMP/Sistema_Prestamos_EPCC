@@ -82,12 +82,10 @@ con el mismo hash Argon2 del aplicativo, no como texto plano en la base.
 - 4 personas con sus cuentas y perfiles.
 - 2 tipos de bienes y sus categorías: laptops y proyectores.
 - 6 bienes con sus fichas y unidades: `DEMO-LAP-001` a `004` y `DEMO-PRO-001` a `002`.
-- 4 políticas iniciales: 3 días corridos para estudiantes y 7 para docentes,
+- 4 reglas iniciales de préstamo: 3 días corridos para estudiantes y 7 para docentes,
   con un máximo de 2 bienes simultáneos del mismo tipo.
 - 5 reservas: una pendiente, dos confirmadas y dos atendidas.
 - 2 préstamos: uno activo y otro devuelto, con aprobación, entrega y trazabilidad.
-- Un período académico del año de carga, información académica y matrículas de
-  los dos estudiantes.
 
 Las fechas se calculan al cargar según el horario de Lima. La reserva de
 `DEMO-LAP-002` queda programada para el turno en curso o el siguiente turno hábil.
@@ -97,12 +95,12 @@ aparecer vencido según su fecha de entrega y el momento en que se consulta.
 
 ## Recorrido sugerido para evaluar
 
-1. Entrar como `admin`, con contraseña `contra123456`, y revisar inventario y políticas.
+1. Entrar como `admin`, con contraseña `contra123456`, y revisar Inventario.
 2. Abrir Reservas: confirmar la solicitud de `demo_estudiante2` antes de su inicio.
 3. Consultar la reserva de `DEMO-LAP-002`. Durante el intervalo aprobado, abrir
    la entrega desde la fila de la reserva.
 4. Registrar la devolución en horario laboral y comprobar el nuevo estado de la unidad.
-5. Revisar períodos, información académica y matrículas.
+5. Revisar el historial del ejemplar en Reportes.
 6. Cerrar sesión y entrar como estudiante: solo verá sus reservas y préstamos,
    sin acceso a las pantallas administrativas.
 7. Entrar como docente y comprobar el límite de siete días.

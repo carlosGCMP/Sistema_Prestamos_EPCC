@@ -1,8 +1,8 @@
-import { leerAccesorios } from "./formularios.js?v=14";
+import { leerAccesorios } from "./formularios.js?v=15";
 import {
   agregarFila, botonSeguro as boton, cantidadTexto, mostrarFechaLima, fechaLima, fechaLocal, llenarSelector, agregarCelda,
   mostrarDetalle, mostrarAviso,
-} from "./interfaz.js?v=14";
+} from "./interfaz.js?v=15";
 
 export function crearPrestamos({ solicitarApi, enviarFormularioJson, esAdministrador, refrescar, abrirSancion }) {
   let reservas = [];

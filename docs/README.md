@@ -7,14 +7,14 @@
 - [Reportes: funcionamiento y guía para exposición](15-reportes-y-exposicion.md)
 - [Datos demo y entrega en ZIP para Classroom](datos-demo.md)
 - [Bounded contexts y mapa de contexto](14-bounded-contexts.md)
-- [Políticas y guía de uso: alcance actual y siete reglas](13-politicas-y-guia-de-uso.md)
+- [Reglas de reserva y guía de uso](13-politicas-y-guia-de-uso.md)
 - [Conexión y flujo del aplicativo](11-conexion-y-flujo.md)
 - [Esquema de datos en español y relaciones](12-esquema-espanol.md)
 - Frontend: `../frontend/` (HTML, CSS y JavaScript nativo, sin compilación)
 
-Están habilitados usuarios, inventario, reservas, políticas, préstamos, reportes,
-registro académico manual y sanciones. Los límites iniciales son 2 bienes por persona/tipo y 3 días
-corridos para estudiantes o 7 para docentes. No hace falta recrear la base.
+Están habilitados usuarios, inventario, reservas, préstamos, reportes y sanciones.
+Los límites son hasta 2 bienes por persona y tipo y 3 días corridos para estudiantes
+o 7 para docentes. Las restricciones existentes se conservan en la base.
 
 ## Referencias históricas
 

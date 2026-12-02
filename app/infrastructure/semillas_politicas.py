@@ -1,4 +1,4 @@
-"""Crea reglas iniciales solo donde nunca se publicó una política; no sobrescribe cambios."""
+"""Inicializa reglas para los tipos y roles sin ninguna versión previa."""
 
 import json
 from datetime import UTC, datetime
@@ -26,15 +26,6 @@ def resumen_politica(politica: PoliticaPrestamo, permitido: bool) -> dict[str, A
         "valid_from": politica.vigente_desde.isoformat(),
         "valid_until": politica.vigente_hasta.isoformat() if politica.vigente_hasta else None,
     }
-
-
-def guardar_version(sesion: Session, politica: PoliticaPrestamo, permitido: bool) -> None:
-    sesion.add(
-        VersionDeLaPolitica(
-            id_politica=politica.id,
-            contenido=json.dumps(resumen_politica(politica, permitido), ensure_ascii=False),
-        )
-    )
 
 
 def crear_predeterminadas(sesion: Session, tipo_id: int) -> None:
@@ -86,7 +77,12 @@ def crear_predeterminadas(sesion: Session, tipo_id: int) -> None:
                     permitido=True,
                 )
             )
-        guardar_version(sesion, politica, permitido)
+        sesion.add(
+            VersionDeLaPolitica(
+                id_politica=politica.id,
+                contenido=json.dumps(resumen_politica(politica, permitido), ensure_ascii=False),
+            )
+        )
     sesion.flush()
 
 

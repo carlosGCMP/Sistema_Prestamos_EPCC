@@ -1,6 +1,6 @@
 import {
   mostrarEstado, pedirConfirmacion, pedirMotivo, botonAccion, mostrarFechaLima, agregarCelda, mostrarAviso, crearPaginacion,
-} from "./interfaz.js?v=14";
+} from "./interfaz.js?v=15";
 
 export function crearReservas({
   solicitarApi, esAdministrador, puedeSolicitar, personaActual, seleccionarOtroHorario, abrirEntrega,

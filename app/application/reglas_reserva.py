@@ -1,4 +1,4 @@
-"""Las siete políticas, en un solo lugar, para reservas y entregas."""
+"""Reglas operativas compartidas por disponibilidad, reservas y entregas."""
 
 import json
 from datetime import datetime, timedelta
@@ -10,12 +10,9 @@ from sqlalchemy.orm import Session
 from app.application.comun import (
     ZONA_LIMA,
     ErrorCasoUso,
-    ahora,
     instante_utc,
-    registrar_auditoria,
     validar_horario_laboral,
 )
-from app.application.esquemas import AltaPolitica, PoliticaSalida
 from app.core.configuracion import obtener_configuracion
 from app.core.reglas import DIAS_POR_ROL, MAXIMO_BIENES, MINUTOS_MINIMOS_RESERVA
 from app.infrastructure.modelos import (
@@ -30,16 +27,15 @@ from app.infrastructure.modelos import (
     Prestamo,
     Reserva,
     Rol,
-    TipoBien,
     UnidadFisica,
     UnidadTiempo,
 )
 from app.infrastructure.modelos_prestamos import ESTADOS_PRESTAMO_ABIERTO
 from app.infrastructure.modelos_sql import ReglasDelPrestamo, VersionDeLaPolitica
-from app.infrastructure.semillas_politicas import guardar_version, resumen_politica
+from app.infrastructure.semillas_politicas import resumen_politica
 
 
-def contenido_politica(sesion: Session, politica: PoliticaPrestamo) -> dict[str, Any]:
+def _contenido_politica(sesion: Session, politica: PoliticaPrestamo) -> dict[str, Any]:
     version = sesion.scalar(
         select(VersionDeLaPolitica)
         .where(
@@ -52,9 +48,7 @@ def contenido_politica(sesion: Session, politica: PoliticaPrestamo) -> dict[str,
         try:
             contenido = json.loads(version.contenido)
         except ValueError:
-            raise ErrorCasoUso(
-                409, "El historial de la política no es válido; publica una nueva versión"
-            ) from None
+            raise ErrorCasoUso(409, "El historial de la regla de préstamo no es válido") from None
         if not isinstance(contenido, dict) or not isinstance(contenido.get("permitted"), bool):
             raise ErrorCasoUso(409, "Falta completar el historial de la política")
         permitido = contenido["permitted"]
@@ -66,116 +60,12 @@ def contenido_politica(sesion: Session, politica: PoliticaPrestamo) -> dict[str,
             )
         )
         if regla is None:
-            raise ErrorCasoUso(
-                409, "La política no tiene una regla asociada; publica una nueva versión"
-            )
+            raise ErrorCasoUso(409, "Falta la regla de préstamo asociada")
         permitido = regla.permitido
     return resumen_politica(politica, permitido)
 
 
-def salida_politica(sesion: Session, politica: PoliticaPrestamo) -> PoliticaSalida:
-    instante = ahora()
-    estado = "VIGENTE"
-    if not politica.activo or (politica.vigente_hasta and politica.vigente_hasta <= instante):
-        estado = "FINALIZADA"
-    elif politica.vigente_desde > instante:
-        estado = "PROGRAMADA"
-    return PoliticaSalida(
-        id=politica.id,
-        nombre=politica.nombre,
-        rol=politica.rol,
-        tipo_bien_id=politica.tipo_bien_id,
-        version=politica.version,
-        maximo_unidades=politica.maximo_unidades,
-        duracion_maxima=politica.duracion_maxima,
-        unidad_duracion=politica.unidad_duracion,
-        permitido=contenido_politica(sesion, politica)["permitted"],
-        vigente_desde=politica.vigente_desde,
-        vigente_hasta=politica.vigente_hasta,
-        activo=politica.activo,
-        situacion=estado,
-    )
-
-
-def publicar_politica(sesion: Session, datos: AltaPolitica, actor: Persona) -> PoliticaPrestamo:
-    tipo = sesion.scalar(
-        select(TipoBien).where(TipoBien.id == datos.tipo_bien_id).with_for_update()
-    )
-    if tipo is None:
-        raise ErrorCasoUso(404, "Tipo de bien no encontrado")
-    inicio = (
-        instante_utc(datos.vigente_desde, "Vigencia de inicio") if datos.vigente_desde else ahora()
-    )
-    fin = instante_utc(datos.vigente_hasta, "Vigencia de fin") if datos.vigente_hasta else None
-    if fin is not None and fin <= inicio:
-        raise ErrorCasoUso(422, "La vigencia de fin debe ser posterior al inicio")
-    versiones = list(
-        sesion.scalars(
-            select(PoliticaPrestamo)
-            .where(
-                PoliticaPrestamo.tipo_bien_id == tipo.id,
-                PoliticaPrestamo.rol == datos.rol,
-            )
-            .order_by(PoliticaPrestamo.version)
-        )
-    )
-    if versiones and inicio <= max(p.vigente_desde for p in versiones):
-        raise ErrorCasoUso(409, "La nueva versión debe iniciar después de las versiones publicadas")
-    regla = sesion.scalar(
-        select(ReglasDelPrestamo).where(
-            ReglasDelPrestamo.id_tipo_bien == tipo.id,
-            ReglasDelPrestamo.tipo_solicitante == datos.rol.value,
-        )
-    )
-    if versiones and regla is not None:
-        con_historial = set(
-            sesion.scalars(
-                select(VersionDeLaPolitica.id_politica).where(
-                    VersionDeLaPolitica.id_politica.in_([anterior.id for anterior in versiones])
-                )
-            )
-        )
-        for anterior in versiones:
-            # Las versiones antiguas leían el permiso de esta regla compartida.
-            # Guardarlo antes de actualizar la regla preserva su vigencia e historial.
-            if anterior.id not in con_historial:
-                guardar_version(sesion, anterior, regla.permitido)
-    for anterior in versiones:
-        if anterior.vigente_hasta is None or anterior.vigente_hasta > inicio:
-            anterior.vigente_hasta = inicio
-    politica = PoliticaPrestamo(
-        nombre=datos.nombre,
-        rol=datos.rol,
-        tipo_bien_id=tipo.id,
-        version=max((p.version for p in versiones), default=0) + 1,
-        maximo_unidades=datos.maximo_unidades,
-        duracion_maxima=datos.duracion_maxima,
-        unidad_duracion=UnidadTiempo.DIAS,
-        modalidades_permitidas=["RETIRO", "EN_SITIO"],
-        vigente_desde=inicio,
-        vigente_hasta=fin,
-    )
-    sesion.add(politica)
-    sesion.flush()
-    if regla is None:
-        regla = ReglasDelPrestamo(id_tipo_bien=tipo.id, tipo_solicitante=datos.rol.value)
-        sesion.add(regla)
-    regla.cantidad_maxima_bienes = datos.maximo_unidades
-    regla.cantidad_maxima_prestamos = datos.maximo_unidades
-    regla.permitido = datos.permitido
-    guardar_version(sesion, politica, datos.permitido)
-    registrar_auditoria(
-        sesion,
-        actor,
-        "POLITICA_PUBLICADA",
-        "PoliticaDelPrestamo",
-        politica.id,
-        resumen_politica(politica, datos.permitido),
-    )
-    return politica
-
-
-def buscar_politica_vigente(
+def _buscar_politica_vigente(
     sesion: Session, rol: Rol, tipo_id: int, fecha: datetime
 ) -> dict[str, Any]:
     politica = sesion.scalar(
@@ -192,7 +82,7 @@ def buscar_politica_vigente(
     )
     if politica is None:
         raise ErrorCasoUso(409, "No hay una política vigente para este rol, tipo de bien y fecha")
-    return contenido_politica(sesion, politica)
+    return _contenido_politica(sesion, politica)
 
 
 def validar_acceso(persona: Persona) -> None:
@@ -365,7 +255,7 @@ def validar_reserva(
     aplicada = (
         politica
         if politica is not None
-        else buscar_politica_vigente(sesion, persona.rol, tipo_id, inicio)
+        else _buscar_politica_vigente(sesion, persona.rol, tipo_id, inicio)
     )
     if not aplicada["permitted"]:
         raise ErrorCasoUso(403, "La política no permite reservar este tipo de bien para tu rol")
@@ -378,9 +268,7 @@ def validar_reserva(
         or dias > DIAS_POR_ROL.get(rol_politica, 0)
         or not 1 <= maximo <= MAXIMO_BIENES
     ):
-        raise ErrorCasoUso(
-            409, "La política no cumple los límites acordados; publica una versión válida"
-        )
+        raise ErrorCasoUso(409, "La regla de préstamo no cumple los límites de duración o cantidad")
     if fin - inicio > timedelta(days=dias):
         raise ErrorCasoUso(422, f"La duración máxima para este rol y tipo es {dias} días corridos")
     asegurar_sin_cruces(sesion, unidad.id, inicio, fin, reserva_excluida=reserva_excluida)
