@@ -180,3 +180,17 @@ Sin `EPCC_TEST_POSTGRES_URL`, la suite utiliza SQLite en memoria y omite los dos
 
 
 Para presentar el sistema, abre la [guía del tercer examen](docs/20-guia-entrega-examen-final.md). Comienza por [políticas y guía de uso](docs/13-politicas-y-guia-de-uso.md) o por el [índice de documentación](docs/README.md). Los planes básicos y documentos de incrementos anteriores se conservan como referencias históricas, no como descripción de funciones pendientes actuales.
+
+## Créditos de interfaz
+
+Diseño original para Préstamos EPCC. La marca tipográfica identifica el proyecto.
+No se incorporaron plantillas de shadcn-admin o Tabler. Los iconos se sirven
+localmente desde `frontend/icons/` y proceden de
+[Lucide Static 0.468.0](https://www.npmjs.com/package/lucide-static/v/0.468.0).
+Se conserva el [aviso de licencia incluido en el paquete](frontend/icons/LICENSE).
+El rediseño no requiere instalar bibliotecas de frontend.
+
+[Inventario de pantallas](docs/rediseno-inventario.md) ·
+[Dirección visual](docs/rediseno-notas.md) ·
+[Verificación de paridad](docs/paridad-funcional.md) ·
+[Comparación antes y después](docs/capturas/rediseno.md)
