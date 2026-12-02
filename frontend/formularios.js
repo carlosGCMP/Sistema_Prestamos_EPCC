@@ -1,4 +1,4 @@
-import { mostrarAviso } from "./interfaz.js?v=9";
+import { mostrarAviso } from "./interfaz.js?v=14";
 
 export function indicarProcesamiento(boton, procesando) {
   if (procesando) {

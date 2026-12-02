@@ -1,6 +1,6 @@
 import {
   mostrarEstado, pedirConfirmacion, pedirMotivo, botonAccion, mostrarFechaLima, agregarCelda, mostrarAviso, crearPaginacion,
-} from "./interfaz.js?v=9";
+} from "./interfaz.js?v=14";
 
 export function crearReservas({
   solicitarApi, esAdministrador, puedeSolicitar, personaActual, seleccionarOtroHorario, abrirEntrega,
@@ -28,11 +28,13 @@ export function crearReservas({
       mostrarEstado(agregarCelda(fila, ""), fase);
       agregarCelda(fila, reserva.decision_reason || (vencidaSinRevision ? "Llegó la hora de inicio sin confirmación." : null));
       const acciones = document.createElement("td");
+      const avisoDecision = document.createElement("p");
       if (puedeRechazar && !titular && fase === "PENDIENTE") {
-        acciones.append(botonAccion("Confirmar", () => decidirReserva(reserva.id, true), "primary"), " ");
+        acciones.append(botonAccion("Confirmar", () => decidirReserva(reserva.id, avisoDecision, true), "primary"), " ");
+        acciones.append(botonAccion("Confirmar para retiro ahora", () => decidirReserva(reserva.id, avisoDecision, true, true)), " ");
       }
       if (puedeRechazar) {
-        acciones.append(botonAccion("Rechazar", () => decidirReserva(reserva.id, false), "danger"), " ");
+        acciones.append(botonAccion("Rechazar", () => decidirReserva(reserva.id, avisoDecision, false), "danger"), " ");
       }
       if (["PENDIENTE", "CONFIRMADA"].includes(reserva.state) &&
         (esAdministrador() || ["PENDIENTE", "POR_INICIAR"].includes(fase)) && !(vencidaSinRevision && puedeRechazar)) {
@@ -55,26 +57,50 @@ export function crearReservas({
           } catch (error) { mostrarAviso(error.message, true); }
         }));
       }
+      if (puedeRechazar) {
+        avisoDecision.className = "feedback error";
+        avisoDecision.setAttribute("role", "alert");
+        avisoDecision.hidden = true;
+        acciones.append(avisoDecision);
+      }
       fila.append(acciones);
       cuerpo.append(fila);
     }
     document.querySelector("#reservations-empty").hidden = reservas.length > 0;
   }
 
-  async function decidirReserva(reservaId, confirmar) {
+  async function decidirReserva(reservaId, aviso, confirmar, retiroInmediato = false) {
+    if (retiroInmediato && !await pedirConfirmacion(
+      "Confirmar para retiro ahora",
+      "Se comprobará si el ejemplar está disponible desde ahora durante el tiempo de uso solicitado. Si lo está, podrás registrar la entrega.",
+      "Confirmar retiro ahora",
+    )) return;
     const motivo = confirmar ? null : await pedirMotivo(
       "Rechazar reserva",
       "Indica el motivo que se guardará en la solicitud.",
       "Rechazar",
     );
     if (!confirmar && !motivo) return;
+    aviso.hidden = true;
     try {
       await solicitarApi(`/reservations/${reservaId}/decision`, {
-        method: "POST", body: JSON.stringify({ confirm: confirmar, reason: motivo?.trim() || null }),
+        method: "POST", body: JSON.stringify({
+          confirm: confirmar, reason: motivo?.trim() || null, pickup_now: retiroInmediato,
+        }),
       });
-      mostrarAviso(confirmar ? "Reserva confirmada." : "Reserva rechazada.");
+    } catch (error) {
+      aviso.textContent = error.message;
+      aviso.hidden = false;
+      return;
+    }
+    const mensaje = retiroInmediato ? "Reserva confirmada. Ya puedes registrar la entrega."
+      : confirmar ? "Reserva confirmada." : "Reserva rechazada.";
+    try {
       await paginacion.cargar();
-    } catch (error) { mostrarAviso(error.message, true); }
+      mostrarAviso(mensaje);
+    } catch {
+      mostrarAviso("La decisión se guardó. Pulsa Actualizar para recargar la vista.");
+    }
   }
 
   async function cancelarReserva(reservaId) {

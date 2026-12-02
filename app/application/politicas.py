@@ -256,6 +256,14 @@ def validar_disponibilidad(unidad: UnidadFisica) -> int:
     return tipo.id
 
 
+class CruceReserva(ErrorCasoUso):
+    def __init__(self, reserva_id: int, inicio: datetime, fin: datetime) -> None:
+        super().__init__(409, "El intervalo se cruza con una reserva confirmada de esta unidad")
+        self.reserva_id = reserva_id
+        self.inicio = inicio
+        self.fin = fin
+
+
 def asegurar_sin_cruces(
     sesion: Session,
     unidad_id: int,
@@ -264,7 +272,7 @@ def asegurar_sin_cruces(
     *,
     reserva_excluida: int | None = None,
 ) -> None:
-    consulta = select(Reserva.id).where(
+    consulta = select(Reserva.id, Reserva.inicio, Reserva.fin).where(
         Reserva.unidad_id == unidad_id,
         Reserva.estado == EstadoReserva.CONFIRMADA,
         Reserva.inicio < fin,
@@ -272,8 +280,9 @@ def asegurar_sin_cruces(
     )
     if reserva_excluida is not None:
         consulta = consulta.where(Reserva.id != reserva_excluida)
-    if sesion.scalar(consulta.limit(1)) is not None:
-        raise ErrorCasoUso(409, "El intervalo se cruza con una reserva confirmada de esta unidad")
+    cruce = sesion.execute(consulta.order_by(Reserva.inicio, Reserva.id).limit(1)).first()
+    if cruce is not None:
+        raise CruceReserva(*cruce)
     asegurar_unidad_sin_prestamo(sesion, unidad_id)
 
 

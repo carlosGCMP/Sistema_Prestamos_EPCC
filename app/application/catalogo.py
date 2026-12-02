@@ -31,6 +31,7 @@ from app.application.politicas import (
     validar_reserva,
 )
 from app.application.sanciones import tiene_bloqueo
+from app.core.reglas import SERIES_SIN_ASIGNAR, generar_numero_serie
 from app.infrastructure.modelos import (
     Bien,
     Categoria,
@@ -42,6 +43,7 @@ from app.infrastructure.modelos import (
     TipoBien,
     UnidadFisica,
 )
+from app.infrastructure.modelos_inventario import CLAVE_NUMERO_SERIE
 from app.infrastructure.modelos_sql import CaracteristicaDelBien, UbicacionDelBien
 from app.infrastructure.semillas_politicas import crear_predeterminadas
 
@@ -120,10 +122,18 @@ def crear_unidad(sesion: Session, datos: AltaUnidad, actor: Persona) -> UnidadFi
         is not None
     ):
         raise ErrorCasoUso(409, "Ese código de inventario ya está registrado. Usa otro código.")
+    numero_serie = datos.numero_serie
+    if numero_serie.lower() in SERIES_SIN_ASIGNAR:
+        numero_serie = generar_numero_serie()
+    if (
+        sesion.scalar(select(UnidadFisica.id).where(CLAVE_NUMERO_SERIE == func.lower(numero_serie)))
+        is not None
+    ):
+        raise ErrorCasoUso(409, "Ese número de serie ya está registrado. Usa otra serie.")
     unidad = UnidadFisica(
         ficha_id=bien.id,
         codigo_inventario=datos.codigo_inventario,
-        numero_serie=datos.numero_serie,
+        numero_serie=numero_serie,
         ubicacion=datos.ubicacion,
         custodia=datos.custodia,
         condicion=datos.condicion,

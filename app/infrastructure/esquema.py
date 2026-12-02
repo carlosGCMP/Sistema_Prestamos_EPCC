@@ -1,6 +1,10 @@
-"""Comprobación del esquema sin cambiar columnas, convertir datos ni ejecutar SQL externo."""
+"""Comprobación del esquema y ajustes compatibles de índices."""
 
-from sqlalchemy import Connection, Enum, MetaData, inspect
+from sqlalchemy import Connection, Enum, MetaData, inspect, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.schema import CreateIndex
+
+from app.core.reglas import SERIES_SIN_ASIGNAR, generar_numero_serie
 
 
 def validar_esquema(conexion: Connection, metadata: MetaData) -> None:
@@ -63,3 +67,29 @@ def validar_esquema(conexion: Connection, metadata: MetaData) -> None:
             "Revisa la estructura o configura otra base vacía en DATABASE_URL.\n- "
             + "\n- ".join(problemas)
         )
+
+
+def asegurar_series_unicas(conexion: Connection) -> None:
+    """Asigna series a marcadores históricos e instala el índice si aún falta."""
+    from app.infrastructure.modelos_inventario import (
+        CLAVE_NUMERO_SERIE,
+        INDICE_SERIE_UNICA,
+        UnidadFisica,
+    )
+
+    sin_serie = CLAVE_NUMERO_SERIE.in_(SERIES_SIN_ASIGNAR)
+    pendientes = conexion.scalars(select(UnidadFisica.id).where(sin_serie)).all()
+    try:
+        for unidad_id in pendientes:
+            conexion.execute(
+                update(UnidadFisica)
+                .where(UnidadFisica.id == unidad_id, sin_serie)
+                .values(numero_serie=generar_numero_serie())
+            )
+        conexion.execute(CreateIndex(INDICE_SERIE_UNICA, if_not_exists=True))
+    except IntegrityError:
+        # No renombrar etiquetas ya asignadas ni decidir cuál de dos es la correcta.
+        raise RuntimeError(
+            "Hay números de serie duplicados en unidad_fisica. "
+            "Revisa esas unidades antes de volver a iniciar la aplicación."
+        ) from None

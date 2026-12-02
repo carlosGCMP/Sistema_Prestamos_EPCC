@@ -3,14 +3,20 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from os import getenv
+from re import fullmatch
 from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import DropIndex
 
 from app.application import catalogo, consultas_prestamos, prestamos, reportes, reservas, usuarios
-from app.infrastructure.modelos import EstadoReserva, PerfilEstudiante, Reserva
+from app.infrastructure.base_datos import inicializar_base_datos
+from app.infrastructure.modelos import EstadoReserva, PerfilEstudiante, Reserva, UnidadFisica
+from app.infrastructure.modelos_inventario import INDICE_SERIE_UNICA
 
 LUNES = datetime(2026, 11, 23, 14, tzinfo=UTC)
 
@@ -138,7 +144,7 @@ def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
     publico = client.get("/inventory/units?search=Proyector", headers=alumno).json()[0]
     interno = client.get("/inventory/units?search=Proyector", headers=admin).json()[0]
     assert "serial_number" not in publico and "custody" not in publico
-    assert interno["serial_number"] == "Sin serie"
+    assert fullmatch(r"[0-9]{16}", interno["serial_number"])
     assert interno["custody"] == "Sin asignar"
     assert interno["condition"] == "Sin verificar"
     assert publico["item_type_id"] == flujo["tipo"]
@@ -208,6 +214,64 @@ def test_inventario_alta_unificada_estado_disponibilidad_y_rollback(
     )
     assert completada.status_code == 201, completada.text
     assert client.get("/inventory/items?without_unit=true", headers=admin).json() == []
+
+
+def test_serie_duplicada_rechaza_el_alta_sin_dejar_ficha(
+    client: TestClient,
+    flujo_basico: dict[str, str],
+) -> None:
+    cabeceras = auth(flujo_basico)
+    datos = {
+        "item": {"category_id": flujo_basico["categoria"], "name": "Adaptador de prueba"},
+        "unit": {
+            "inventory_code": "ADAPTADOR-01",
+            "location": "Laboratorio",
+            "serial_number": " serie-001 ",
+        },
+    }
+    respuesta = client.post("/inventory/register", headers=cabeceras, json=datos)
+    assert respuesta.status_code == 409
+    assert "número de serie ya está registrado" in respuesta.json()["detail"]
+    assert client.get("/inventory/items?without_unit=true", headers=cabeceras).json() == []
+
+    for codigo, serie in [("ADAPTADOR-01", "Sin serie"), ("ADAPTADOR-02", " ")]:
+        datos["unit"].update(inventory_code=codigo, serial_number=serie)
+        alta = client.post("/inventory/register", headers=cabeceras, json=datos)
+        assert alta.status_code == 201, alta.text
+        assert fullmatch(r"[0-9]{16}", alta.json()["serial_number"])
+    unidades = client.get("/inventory/units", headers=cabeceras).json()
+    assert len(unidades) == len({fila["serial_number"] for fila in unidades}) == 3
+
+
+def test_arranque_completa_series_historicas_y_protege_la_tabla(
+    client: TestClient,
+    flujo_basico: dict[str, str],
+    session_factory: sessionmaker[Session],
+) -> None:
+    unidad_id = int(registrar_otra_unidad(client, flujo_basico))
+    motor = session_factory.kw["bind"]
+    with motor.begin() as conexion:
+        conexion.execute(DropIndex(INDICE_SERIE_UNICA))
+        conexion.execute(
+            update(UnidadFisica)
+            .where(UnidadFisica.id == unidad_id)
+            .values(numero_serie="Sin serie")
+        )
+
+    inicializar_base_datos(motor)
+    consulta = select(UnidadFisica.numero_serie).where(UnidadFisica.id == unidad_id)
+    with motor.connect() as conexion:
+        serie = conexion.scalar(consulta)
+        assert serie is not None and fullmatch(r"[0-9]{16}", serie)
+    inicializar_base_datos(motor)
+    with motor.connect() as conexion:
+        assert conexion.scalar(consulta) == serie
+    with pytest.raises(IntegrityError), motor.begin() as conexion:
+        conexion.execute(
+            update(UnidadFisica)
+            .where(UnidadFisica.id == unidad_id)
+            .values(numero_serie="serie-001")
+        )
 
 
 def test_politica_aplicable_y_resumen_academico_validan_identidad(

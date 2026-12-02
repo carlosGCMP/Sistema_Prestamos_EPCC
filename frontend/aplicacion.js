@@ -1,14 +1,14 @@
-import { crearAcademico } from "./academico.js?v=9";
-import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=9";
-import { crearInventario } from "./inventario.js?v=9";
-import { crearPoliticas } from "./politicas.js?v=9";
-import { crearPrestamos } from "./prestamos.js?v=9";
-import { crearReportes } from "./reportes.js?v=9";
-import { crearReservas } from "./reservas.js?v=9";
-import { crearSanciones } from "./sanciones.js?v=9";
-import { crearSolicitud } from "./solicitud-reserva.js?v=9";
-import { nombresRoles, mostrarAviso } from "./interfaz.js?v=9";
-import { crearUsuarios } from "./usuarios.js?v=9";
+import { crearAcademico } from "./academico.js?v=14";
+import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=14";
+import { crearInventario } from "./inventario.js?v=14";
+import { crearPoliticas } from "./politicas.js?v=14";
+import { crearPrestamos } from "./prestamos.js?v=14";
+import { crearReportes } from "./reportes.js?v=14";
+import { crearReservas } from "./reservas.js?v=14";
+import { crearSanciones } from "./sanciones.js?v=14";
+import { crearSolicitud } from "./solicitud-reserva.js?v=14";
+import { nombresRoles, mostrarAviso } from "./interfaz.js?v=14";
+import { crearUsuarios } from "./usuarios.js?v=14";
 
 const claveToken = "epcc_access_token";
 const claveVistaActiva = "epcc_active_view";

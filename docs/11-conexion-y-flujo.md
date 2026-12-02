@@ -32,6 +32,7 @@ uvicorn app.main:app --reload
     → obtener_motor() carga el motor del archivo protegido
     → inicializar_base_datos() registra los modelos y valida el esquema
     → create_all() crea únicamente las tablas faltantes
+    → asegurar_series_unicas() asigna series vacías o «Sin serie» e instala el índice único
     → cargar_catalogos() prepara los estados y tipos de evento necesarios
     → cargar_politicas_iniciales() añade solo políticas que nunca existieron por rol/tipo
     → la aplicación comienza a atender peticiones
@@ -54,7 +55,10 @@ La carga inicial no reemplaza versiones publicadas ni reactiva políticas vencid
 ### Qué significa «crear tablas automáticamente»
 
 - Una base vacía recibe las tablas de **los modelos actuales de la API**.
-- Una tabla existente no se borra, recrea ni actualiza.
+- Las tablas existentes se conservan. Para el índice de series, el arranque
+  sustituye los marcadores vacíos o «Sin serie» por números internos. Si
+  encuentra dos series ya asignadas que coinciden, se detiene sin cambiar
+  ninguna para que se revise el dato original.
 - Antes de crear tablas se comprueban columnas, tipos, nulabilidad, claves
   primarias y valores requeridos por los enums de las tablas existentes.
 - Si esa comprobación falla, el arranque se detiene indicando las diferencias.

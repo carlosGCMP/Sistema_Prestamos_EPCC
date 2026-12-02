@@ -1,7 +1,7 @@
-import { leerAccesorios } from "./formularios.js?v=9";
+import { leerAccesorios } from "./formularios.js?v=14";
 import {
   agregarCelda, botonAccion, llenarSelector, mostrarAviso, mostrarEstado, textoRecortado,
-} from "./interfaz.js?v=9";
+} from "./interfaz.js?v=14";
 
 export function crearInventario({ solicitarApi, enviarFormularioJson, esAdministrador, puedeSolicitar, abrirReserva, abrirSeguimiento }) {
   async function cargarInventario() {
