@@ -1,4 +1,4 @@
-import { mostrarEstado, pedirConfirmacion, botonAccion, agregarCelda, nombresRoles, mostrarAviso } from "./interfaz.js?v=15";
+import { mostrarEstado, pedirConfirmacion, botonAccion, agregarCelda, nombresRoles, mostrarAviso } from "./interfaz.js?v=16";
 
 export function crearUsuarios({ solicitarApi, enviarFormularioJson, personaActual, actualizarCuenta, abrirSeguimiento }) {
   async function cargarPersonas() {

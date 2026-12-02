@@ -1,4 +1,4 @@
-import { botonAccion, llenarSelector, agregarCelda, mostrarAviso, crearPaginacion } from "./interfaz.js?v=15";
+import { botonAccion, llenarSelector, agregarCelda, mostrarAviso, crearPaginacion } from "./interfaz.js?v=16";
 
 export function crearSanciones({ solicitarApi, esAdministrador, enviarFormularioJson }) {
   const alta = document.querySelector("#sanction-form");

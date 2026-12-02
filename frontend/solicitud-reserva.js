@@ -1,4 +1,4 @@
-import { cantidadTexto, fechaLima, llenarSelector, mostrarAviso } from "./interfaz.js?v=15";
+import { cantidadTexto, fechaLima, llenarSelector, mostrarAviso } from "./interfaz.js?v=16";
 
 export function crearSolicitud({ solicitarApi, actualizarListado }) {
   const formulario = document.querySelector("#reservation-form");

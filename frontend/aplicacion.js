@@ -1,18 +1,23 @@
-import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=15";
-import { crearInventario } from "./inventario.js?v=15";
-import { crearPrestamos } from "./prestamos.js?v=15";
-import { crearReportes } from "./reportes.js?v=15";
-import { crearReservas } from "./reservas.js?v=15";
-import { crearSanciones } from "./sanciones.js?v=15";
-import { crearSolicitud } from "./solicitud-reserva.js?v=15";
-import { nombresRoles, mostrarAviso } from "./interfaz.js?v=15";
-import { crearUsuarios } from "./usuarios.js?v=15";
+import { crearEnvio, indicarProcesamiento } from "./formularios.js?v=16";
+import { crearInventario } from "./inventario.js?v=16";
+import { crearPrestamos } from "./prestamos.js?v=16";
+import { crearReportes } from "./reportes.js?v=16";
+import { crearReservas } from "./reservas.js?v=16";
+import { crearSanciones } from "./sanciones.js?v=16";
+import { crearSolicitud } from "./solicitud-reserva.js?v=16";
+import { nombresRoles, mostrarAviso } from "./interfaz.js?v=16";
+import { crearUsuarios } from "./usuarios.js?v=16";
 
 const claveToken = "epcc_access_token";
 const claveVistaActiva = "epcc_active_view";
 const vistaIngreso = document.querySelector("#login-view");
 const vistaAplicacion = document.querySelector("#app-view");
+const estadoVista = document.querySelector("#view-feedback");
+const enlaceInicio = document.querySelector("#breadcrumb-home");
+const separadorRuta = document.querySelector("#breadcrumb-separator");
+const rutaActual = document.querySelector("#breadcrumb-current");
 let cuentaEnSesion = null;
+let versionCarga = 0;
 
 function esAdministrador() {
   return cuentaEnSesion?.is_admin === true;
@@ -37,16 +42,26 @@ async function solicitarApi(ruta, opciones = {}) {
     respuesta = await fetch(ruta, { ...opciones, headers: cabeceras });
   } catch {
     estadoConexion(false);
-    throw new Error("No se pudo conectar con la API. Comprueba que Uvicorn siga funcionando y vuelve a intentar.");
+    throw new Error("No se pudo conectar con el sistema. Revisa tu conexión y vuelve a intentar.");
   }
   const contenido = respuesta.status === 204 ? null : await respuesta.json().catch(() => null);
   if (token !== sessionStorage.getItem(claveToken)) {
     throw new Error("La sesión cambió. Vuelve a cargar esta vista.");
   }
   if (!respuesta.ok) {
-    if (respuesta.status === 401 && token) cerrarSesion(false);
+    const sesionVencida = respuesta.status === 401 && Boolean(token);
+    if (sesionVencida) {
+      cerrarSesion(false, "Tu sesión expiró. Ingresa nuevamente para continuar.");
+    }
     if (respuesta.status === 503) estadoConexion(false);
-    throw new Error(mensajeDeError(contenido, respuesta.status >= 500 ? "La API no pudo completar la operación; revisa la terminal del servidor." : `La solicitud falló (${respuesta.status})`));
+    const mensaje = mensajeDeError(contenido, respuesta.status >= 500 ? "El sistema no pudo completar la operación. Intenta nuevamente." : `La solicitud falló (${respuesta.status}).`);
+    if (!vistaAplicacion.hidden && [403, 404].includes(respuesta.status)) {
+      const dialogo = document.querySelector("#error-dialog");
+      dialogo.querySelector("h2").textContent = respuesta.status === 403 ? "Acceso denegado" : "Recurso no encontrado";
+      dialogo.querySelector("p").textContent = mensaje;
+      if (!dialogo.open) dialogo.showModal();
+    }
+    throw Object.assign(new Error(mensaje), { sesionVencida, detalles: Array.isArray(contenido?.detail) ? contenido.detail : [] });
   }
   return contenido;
 }
@@ -80,6 +95,9 @@ function mostrarIngreso(error = "") {
   sessionStorage.removeItem(claveVistaActiva);
   vistaAplicacion.hidden = true;
   vistaIngreso.hidden = false;
+  versionCarga += 1;
+  estadoVista.textContent = "";
+  document.querySelector("#toast").hidden = true;
   const mensaje = document.querySelector("#login-error");
   mensaje.textContent = error;
   mensaje.hidden = !error;
@@ -92,9 +110,10 @@ function mostrarIngreso(error = "") {
   sanciones.limpiar();
   solicitud.limpiar();
   for (const dialogo of document.querySelectorAll("dialog[open]")) dialogo.close();
+  (error ? mensaje : document.querySelector("#login-form input")).focus();
 }
 
-async function cerrarSesion(notificarServidor = true) {
+async function cerrarSesion(notificarServidor = true, mensaje = "") {
   const token = sessionStorage.getItem(claveToken);
   if (notificarServidor && token) {
     try {
@@ -103,30 +122,43 @@ async function cerrarSesion(notificarServidor = true) {
     if (token !== sessionStorage.getItem(claveToken)) return;
   }
   sessionStorage.removeItem(claveToken);
-  mostrarIngreso();
+  mostrarIngreso(mensaje);
 }
 
-function activarVista(vistaId, cargar = true) {
+function activarVista(vistaId, cargar = true, enfocar = cargar) {
   const menu = [...document.querySelectorAll(".nav-link")].find((boton) => boton.dataset.view === vistaId);
   // Una vista guardada puede dejar de existir o no estar permitida para esta cuenta.
   if (!menu || menu.hidden || menu.disabled) vistaId = "inventory-view";
   sessionStorage.setItem(claveVistaActiva, vistaId);
   document.querySelectorAll(".page-view").forEach((vista) => { vista.hidden = vista.id !== vistaId; });
   document.querySelectorAll(".nav-link").forEach((boton) => {
-    boton.classList.toggle("active", boton.dataset.view === vistaId);
+    const activa = boton.dataset.view === vistaId;
+    boton.classList.toggle("active", activa);
+    if (activa) boton.setAttribute("aria-current", "page");
+    else boton.removeAttribute("aria-current");
   });
+  enlaceInicio.hidden = separadorRuta.hidden = vistaId === "inventory-view";
+  rutaActual.textContent = document.querySelector('.nav-link[aria-current="page"]').textContent;
+  if (enfocar) document.getElementById(vistaId).querySelector("h1").focus();
   if (cargar) cargarVistaActiva().catch((error) => mostrarAviso(error.message, true));
 }
 
-function cargarVistaActiva() {
+async function cargarVistaActiva() {
   const vista = sessionStorage.getItem(claveVistaActiva);
-  return (vistas[vista] || inventario.cargar)();
+  const carga = ++versionCarga;
+  estadoVista.textContent = "Cargando información…";
+  try {
+    return await (vistas[vista] || inventario.cargar)();
+  } finally {
+    if (carga === versionCarga) estadoVista.textContent = "";
+  }
 }
 
 document.querySelector("#login-form").addEventListener("submit", async (evento) => {
   evento.preventDefault();
   const formulario = evento.currentTarget;
   const boton = formulario.querySelector('button[type="submit"]');
+  if (boton.disabled) return;
   indicarProcesamiento(boton, true);
   try {
     const cuerpo = new URLSearchParams(new FormData(formulario));
@@ -136,14 +168,30 @@ document.querySelector("#login-form").addEventListener("submit", async (evento) 
     const persona = await solicitarApi("/me");
     mostrarAplicacion(persona);
   } catch (error) {
-    sessionStorage.removeItem(claveToken);
-    mostrarIngreso(error.message);
+    if (!error.sesionVencida) {
+      sessionStorage.removeItem(claveToken);
+      mostrarIngreso(error.message);
+    }
   } finally { indicarProcesamiento(boton, false); }
 });
 
 document.querySelector("#logout-button").addEventListener("click", () => cerrarSesion());
 document.querySelectorAll(".nav-link").forEach((boton) => {
   boton.addEventListener("click", () => activarVista(boton.dataset.view));
+});
+document.querySelectorAll(".page-heading h1").forEach((titulo) => { titulo.tabIndex = -1; });
+enlaceInicio.addEventListener("click", (evento) => {
+  evento.preventDefault();
+  activarVista("inventory-view");
+});
+document.querySelectorAll("[data-form-target]").forEach((enlace) => {
+  enlace.addEventListener("click", (evento) => {
+    evento.preventDefault();
+    const form = document.getElementById(enlace.dataset.formTarget);
+    form.scrollIntoView({ block: "center" });
+    const campo = [...form.elements].find((elemento) => elemento.matches("input, select, textarea") && !elemento.disabled && elemento.getClientRects().length);
+    if (campo) campo.focus({ preventScroll: true });
+  });
 });
 document.querySelectorAll(".refresh-button").forEach((boton) => {
   boton.addEventListener("click", () => cargarVistaActiva().then(() => mostrarAviso("Información actualizada.")).catch((error) => mostrarAviso(error.message, true)));
@@ -155,7 +203,7 @@ function abrirSeguimiento(persona, unidad) {
 }
 
 function estadoConexion(disponible) {
-  document.querySelector("#api-status").textContent = disponible ? "API disponible" : "API sin conexión";
+  document.querySelector("#api-status").textContent = disponible ? "Sistema disponible" : "Sistema sin conexión";
   document.querySelector("#api-status-dot").classList.toggle("offline", !disponible);
 }
 
@@ -226,5 +274,7 @@ window.addEventListener("online", verificarConexion);
 
 const tokenGuardado = sessionStorage.getItem(claveToken);
 if (tokenGuardado) {
-  solicitarApi("/me").then(mostrarAplicacion).catch(() => cerrarSesion(false));
+  solicitarApi("/me").then(mostrarAplicacion).catch((error) => {
+    if (sessionStorage.getItem(claveToken)) cerrarSesion(false, error.message);
+  });
 }
